@@ -14,6 +14,7 @@ changes before registering or editing work.
 
 | Work | Status | Owner | Scope | Next |
 |---|---|---|---|---|
+| W-20261104-66 | DONE | Codex | Desktop model setup source published to origin/main at eab0208; installer package unchanged. | Package only when requested, then user tests setup. |
 | W-20261104-65 | WAITING_USER | Codex | NodePack source pushed at 70ec19e; desktop unified setup now makes SFC optional, verifies chosen separator, offers HTDemucs and installs integration without an SFC checkpoint. Source only, no desktop package or live test. | User requests a desktop package when ready, then checks model selection and first-run setup in the installer. |
 | W-20261103-64 | WAITING_USER | Codex | Quick eased Arrange/normal view transition mirrored to NodePack; publish latest source from both repositories. | User checks the transition in desktop and NodePack with representative media. |
 | W-20261031-63 | WAITING_USER | Codex | Group-row M/S, level and Ctrl-pan bus controls plus a CSS horizontal master fader, persisted and applied to preview/mix/video export; mirrored NodePack source and built assets. | User checks group and master controls with real audio in the dev app. |
@@ -84,6 +85,15 @@ changes before registering or editing work.
 1. User requests a desktop package when ready, then checks the revised model selection and first-run setup. The fixed installer remains 0.12.46 until packaging is requested.
 
 ## CHRONOLOGICAL LOG
+
+### W-20261104-66: Desktop source publication
+
+- Agent: Codex | Provider: OpenAI | Surface: Codex desktop
+  Time: 2026-11-04T01:38:26+03:00 | Work: W-20261104-66
+  Change: Committed and pushed the nine desktop model-setup files from W-20261104-65 to origin/main at eab0208. Kept unrelated local media, Ableton files, Python caches and release staging outside the commit. No installer package was built.
+  Validation: Staged diff check passed, and GitHub origin/main accepted eab0208. Previous offline tests and build for the same source are recorded under W-20261104-65. No live app or ComfyUI check was performed.
+  Artifacts: docs/HANDOFF.md; publication of W-20261104-65 artifacts.
+  Next: Package the fixed-path desktop installer only when requested, then user performs live setup acceptance.
 
 ### W-20261104-65: NodePack publication and desktop model setup correction
 
