@@ -14,6 +14,7 @@ changes before registering or editing work.
 
 | Work | Status | Owner | Scope | Next |
 |---|---|---|---|---|
+| W-20261104-65 | WAITING_USER | Codex | NodePack source pushed at 70ec19e; desktop unified setup now makes SFC optional, verifies chosen separator, offers HTDemucs and installs integration without an SFC checkpoint. Source only, no desktop package or live test. | User requests a desktop package when ready, then checks model selection and first-run setup in the installer. |
 | W-20261103-64 | WAITING_USER | Codex | Quick eased Arrange/normal view transition mirrored to NodePack; publish latest source from both repositories. | User checks the transition in desktop and NodePack with representative media. |
 | W-20261031-63 | WAITING_USER | Codex | Group-row M/S, level and Ctrl-pan bus controls plus a CSS horizontal master fader, persisted and applied to preview/mix/video export; mirrored NodePack source and built assets. | User checks group and master controls with real audio in the dev app. |
 | W-20261031-62 | WAITING_USER | Codex | Projects actions moved beside the modal heading in desktop source and mirrored NodePack; compact single-row header, no installer. | User checks the Projects header at their layout scale in the dev app. |
@@ -80,9 +81,19 @@ changes before registering or editing work.
 
 ### Next actions
 
-1. User checks the Arrange/normal view transition and group/master controls with real media in desktop and NodePack. The fixed installer remains 0.12.46 until packaging is requested.
+1. User requests a desktop package when ready, then checks the revised model selection and first-run setup. The fixed installer remains 0.12.46 until packaging is requested.
 
 ## CHRONOLOGICAL LOG
+
+### W-20261104-65: NodePack publication and desktop model setup correction
+
+- Agent: Codex | Provider: OpenAI | Surface: Codex desktop
+  Time: 2026-11-04T00:48:30+03:00 | Work: W-20261104-65
+  Change: Published the independently updated NodePack main branch at commit 70ec19e. In desktop source, made the non-commercial SFC pack optional, required at least one main DnR model, added HTDemucs 6-stem to the consent-gated unified model list, and let the local integration install with MRX or BandIt without an SFC checkpoint. Model availability now reflects files present with expected sizes. SAM, GuideSep and brush runtimes remain prepared from their dedicated in-app controls because they require separate runtime setup or access. No desktop package or push was made.
+  Validation: Offline tests for separation and setup passed (24). XAML parsed, Windows PowerShell parser reported no errors, five-pack JSON manifest parsed and HTDemucs metadata matched existing runtime values. Python syntax check, TypeScript check and Vite build passed. No installer window, ComfyUI connection, download, model inference or media playback was run.
+  Artifacts: build/bootstrap/Setup.xaml, build/bootstrap/UnifiedSetup.ps1, setup/models.json, electron/separation.mjs, comfy_nodes/StemStudio/extra_nodes.py, test/separation.test.mjs, README.md, docs/MODELS.md, docs/HANDOFF.md.
+  Limits: Desktop setup's advanced gated and generated-audio models are still handled inside the app. The revised installer has not been packaged or run; visual and actual download acceptance belongs to the user.
+  Next: User requests a desktop package, then checks first-run MRX-only, optional SFC and 6-stem preparation in the installer.
 
 ### W-20261103-64: Quick Arrange view transition and repository publication
 

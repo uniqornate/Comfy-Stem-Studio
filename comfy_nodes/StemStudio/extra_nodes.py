@@ -9,14 +9,20 @@ PATHS = {'bandit': 'bandit-v2/checkpoint-multi.ckpt', 'mrx': 'mrx/adapted_loudne
 
 def model_root():
     config = json.loads((HERE / 'runtime.json').read_text(encoding='utf-8'))
-    return Path(config.get('model_root', str(Path(config['checkpoint']).parent.parent)))
+    return Path(config['model_root']) if config.get('model_root') else Path(config['checkpoint']).parent.parent
 
 def available_models():
     try:
         root = model_root()
-        return [key for key, path in PATHS.items() if (root / path).is_file()] + ['sfc']
+        integrity = json.loads((HERE / 'vendor_extra/integrity.json').read_text(encoding='utf-8'))
+        def valid_size(path):
+            return (root / path).is_file() and (root / path).stat().st_size == integrity[path]['size']
+        found = [key for key, path in PATHS.items() if valid_size(path)]
+        if valid_size('sfc-locoformer-dnr/model.pth') and valid_size('sfc-locoformer-dnr/merged_config.yaml'):
+            found.append('sfc')
+        return found or ['Install a model in Stem Studio']
     except (OSError, ValueError, KeyError):
-        return ['sfc']
+        return ['Install a model in Stem Studio']
 
 def labels():
     with (HERE / 'vendor_extra/audioset_labels.csv').open(encoding='utf-8', newline='') as handle:

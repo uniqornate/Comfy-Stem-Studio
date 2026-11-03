@@ -2,7 +2,7 @@ import { Comfy } from '@comfyorg/sdk';
 import { randomUUID, createHash } from 'node:crypto';
 import { createReadStream, constants } from 'node:fs';
 import { mkdir, readFile, writeFile, stat, readdir, copyFile } from 'node:fs/promises';
-import { join, dirname } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizeEndpoint } from './connection.mjs';
 import { normalizeGuidance } from '../src/sam-guidance.mjs';
@@ -151,14 +151,16 @@ export async function installEngine(profile, nodeSource, modelRoot, update = () 
   const url = new URL(normalizeEndpoint(profile.comfyUrl));
   if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) throw new Error('Automatic node installation is for a local ComfyUI. Remote engines need the integration installed on that server.');
   if (!profile.installation || !(await stat(join(profile.installation, 'main.py')).catch(() => null))?.isFile()) throw new Error('Select the existing ComfyUI folder in Connection settings first.');
-  const checkpoint = await resolveCheckpoint(modelRoot);
-  const size = (await stat(checkpoint)).size;
-  update({ phase: 'verifying', message: 'Verifying the SFC model…', detail: checkpoint, current: 0, total: size });
-  const hash = createHash('sha256');
-  let read = 0;
-  try { for await (const chunk of createReadStream(checkpoint)) { hash.update(chunk); read += chunk.length; update({ current: read }); } }
-  catch { throw new Error('SFC DnR model not found. Choose the model folder used during installation.'); }
-  if (hash.digest('hex') !== 'b878ea0ffe29c67401727d51cdaab8db0394178d8e0eafa9d2ca5e241fd472e2') throw new Error('The SFC checkpoint failed verification. Recheck model preparation.');
+  const checkpoint = await resolveCheckpoint(modelRoot).catch(() => join(modelRoot, 'sfc-locoformer-dnr', 'model.pth'));
+  if ((await stat(checkpoint).catch(() => null))?.isFile()) {
+    const size = (await stat(checkpoint)).size;
+    update({ phase: 'verifying', message: 'Verifying the SFC model…', detail: checkpoint, current: 0, total: size });
+    const hash = createHash('sha256');
+    let read = 0;
+    try { for await (const chunk of createReadStream(checkpoint)) { hash.update(chunk); read += chunk.length; update({ current: read }); } }
+    catch { throw new Error('SFC DnR model could not be read. Recheck model preparation.'); }
+    if (hash.digest('hex') !== 'b878ea0ffe29c67401727d51cdaab8db0394178d8e0eafa9d2ca5e241fd472e2') throw new Error('The SFC checkpoint failed verification. Recheck model preparation.');
+  }
   const pack = await findNodePack(profile.installation);
   if (pack) return { ready: false, changed: false, message: `The Stem Studio node pack is installed in ${pack}; its nodes are used and no integration copy was made. Restart ComfyUI if you just installed it, then press Check audio engine.` };
   const destination = join(profile.installation, 'custom_nodes', 'StemStudio');
@@ -168,7 +170,7 @@ export async function installEngine(profile, nodeSource, modelRoot, update = () 
   await mkdir(destination, { recursive: true });
   await writeFile(marker, JSON.stringify({ owner: 'Stem Studio', integration: 1 }));
   const { count, changed } = await copyIntegration(nodeSource, destination, update);
-  const runtime = JSON.stringify({ checkpoint, model_root: dirname(dirname(checkpoint)) }, null, 2);
+  const runtime = JSON.stringify({ checkpoint, model_root: modelRoot }, null, 2);
   const oldRuntime = await readFile(join(destination, 'runtime.json'), 'utf8').catch(() => '');
   await writeFile(join(destination, 'runtime.json'), runtime);
   return { ready: false, changed: changed || runtime !== oldRuntime, message: `Installed ${count} integration files in ${destination}. Restart ComfyUI, then press Check audio engine. No downloads or Python package changes were needed.` };

@@ -78,6 +78,22 @@
       ]
     },
     {
+      "id": "music6",
+      "name": "HTDemucs 6-stem",
+      "license": "MIT (model weights and code).",
+      "licenseUrl": "https://github.com/facebookresearch/demucs/blob/main/LICENSE",
+      "source": "https://github.com/facebookresearch/demucs",
+      "files": [
+        {
+          "path": "htdemucs-6s/htdemucs_6s.th",
+          "url": "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/5c90dfd2-34c22ccb.th",
+          "size": 54996327,
+          "algorithm": "SHA256",
+          "hash": "34c22ccb381c6f9fdbf324f04e1e2fe21aaaf293f5ded163a162697ff9a02ddd"
+        }
+      ]
+    },
+    {
       "id": "mrx",
       "name": "MERL MRX (adapted loudness)",
       "license": "MIT (repository code and included model files).",
@@ -94,6 +110,6 @@
       ]
     }
   ],
-  "purpose": "SFC, BandIt v2 and MRX stem separation; USS/PANNs class-conditioned detail extraction.",
+  "purpose": "SFC, BandIt v2 and MRX stem separation; USS/PANNs class-conditioned detail extraction; HTDemucs 6-stem music separation.",
   "schemaVersion": 1
 }

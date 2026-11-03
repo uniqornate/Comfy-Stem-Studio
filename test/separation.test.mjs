@@ -21,6 +21,18 @@ test('model selection accepts both the native category root and its model subfol
   assert.equal(await resolveCheckpoint(root), join(folder, 'model.pth'));
   assert.equal(await resolveCheckpoint(folder), join(folder, 'model.pth'));
 });
+test('integration installation does not require the optional SFC checkpoint', async t => {
+  const root = await sandbox(t);
+  const comfy = join(root, 'ComfyUI'); const source = join(root, 'source'); const models = join(comfy, 'models', 'audio_separation');
+  await mkdir(comfy); await mkdir(source); await mkdir(models, { recursive: true });
+  await writeFile(join(comfy, 'main.py'), '# fixture');
+  await writeFile(join(source, '__init__.py'), '# fixture');
+  const result = await installEngine({ ...profile, installation: comfy }, source, models);
+  assert.equal(result.changed, true);
+  const runtime = JSON.parse(await readFile(join(comfy, 'custom_nodes', 'StemStudio', 'runtime.json'), 'utf8'));
+  assert.equal(runtime.model_root, models);
+  assert.equal(runtime.checkpoint, join(models, 'sfc-locoformer-dnr', 'model.pth'));
+});
 test('integration reinstall reuses identical files and reports actual source changes', async t => {
   const root = await sandbox(t); const source = join(root, 'source'); const target = join(root, 'target');
   await mkdir(source); await writeFile(join(source, '__init__.py'), '# fixture');

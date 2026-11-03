@@ -15,7 +15,7 @@ $manifest=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'models.json') -Raw|
 $settings=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'version.json') -Raw|ConvertFrom-Json
 $window=[Windows.Markup.XamlReader]::Load([Xml.XmlReader]::Create((Join-Path $PSScriptRoot 'Setup.xaml')))
 $ui=@{}
-foreach($name in @('TitleBar','Minimize','Close','Step0','Step1','Step2','Step3','Version','WelcomePage','DestinationPage','ModelsPage','ProgressPage','Destination','BrowseDestination','HaveComfy','InstallComfy','ExistingPanel','InstallPanel','InstallParent','BrowseInstall','GpuHint','ComfyFolder','BrowseComfy','ComfyHint','ComfyAddress','RestartEngine','ModelFolder','Sfc','Uss','Bandit','Mrx','Consent','LicenseText','ProgressTitle','ProgressCopy','Status','Progress','Details','Outcome','Error','Back','Next')){$ui[$name]=$window.FindName($name)}
+foreach($name in @('TitleBar','Minimize','Close','Step0','Step1','Step2','Step3','Version','WelcomePage','DestinationPage','ModelsPage','ProgressPage','Destination','BrowseDestination','HaveComfy','InstallComfy','ExistingPanel','InstallPanel','InstallParent','BrowseInstall','GpuHint','ComfyFolder','BrowseComfy','ComfyHint','ComfyAddress','RestartEngine','ModelFolder','Sfc','Uss','Bandit','Mrx','Music6','Consent','LicenseText','ProgressTitle','ProgressCopy','Status','Progress','Details','Outcome','Error','Back','Next')){$ui[$name]=$window.FindName($name)}
 $area=[Windows.SystemParameters]::WorkArea
 $window.Width=[Math]::Min(980,$area.Width-24); $window.Height=[Math]::Min(740,$area.Height-24)
 $window.MinWidth=[Math]::Min(740,$window.Width); $window.MinHeight=[Math]::Min(520,$window.Height)
@@ -119,7 +119,8 @@ $ui.Next.Add_Click({
    2{
     Validate-Choices
     if(!$ui.Consent.IsChecked){throw 'Approve the displayed setup changes and model licenses to continue.'}
-    $script:selected=@($manifest.packs|Where-Object{$_.id-eq 'sfc'-or ($_.id-eq 'uss'-and $ui.Uss.IsChecked)-or ($_.id-eq 'bandit'-and $ui.Bandit.IsChecked)-or ($_.id-eq 'mrx'-and $ui.Mrx.IsChecked)})
+    if(!$ui.Sfc.IsChecked -and !$ui.Bandit.IsChecked -and !$ui.Mrx.IsChecked){throw 'Choose at least one dialogue, music and effects separator: MRX, BandIt or SFC.'}
+    $script:selected=@($manifest.packs|Where-Object{($_.id-eq 'sfc'-and $ui.Sfc.IsChecked)-or ($_.id-eq 'uss'-and $ui.Uss.IsChecked)-or ($_.id-eq 'bandit'-and $ui.Bandit.IsChecked)-or ($_.id-eq 'mrx'-and $ui.Mrx.IsChecked)-or ($_.id-eq 'music6'-and $ui.Music6.IsChecked)})
     if(@(Get-Process -Name 'Stem Studio' -ErrorAction SilentlyContinue).Count){throw 'Close Stem Studio before upgrading, then continue.'}
     Set-Page 3;$script:stage='installing';$ui.Close.IsEnabled=$false;$ui.Next.IsEnabled=$false;$ui.Progress.IsIndeterminate=$true;$ui.Status.Text='Installing application files';$ui.Details.Text='The installation engine does not report a reliable percentage.'
     $start=New-Object Diagnostics.ProcessStartInfo;$start.FileName=Join-Path $PSScriptRoot 'Core.exe';$start.Arguments='/S /currentuser /D='+$script:installFolder;$start.UseShellExecute=$false;$start.CreateNoWindow=$true;$start.WindowStyle='Hidden';$script:process=[Diagnostics.Process]::Start($start)
