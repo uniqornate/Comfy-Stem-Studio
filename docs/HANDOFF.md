@@ -14,8 +14,9 @@ changes before registering or editing work.
 
 | Work | Status | Owner | Scope | Next |
 |---|---|---|---|---|
-| W-20261104-66 | DONE | Codex | Desktop model setup source published to origin/main at eab0208; installer package unchanged. | Package only when requested, then user tests setup. |
-| W-20261104-65 | WAITING_USER | Codex | NodePack source pushed at 70ec19e; desktop unified setup now makes SFC optional, verifies chosen separator, offers HTDemucs and installs integration without an SFC checkpoint. Source only, no desktop package or live test. | User requests a desktop package when ready, then checks model selection and first-run setup in the installer. |
+| W-20261104-67 | WAITING_USER | Codex | Windows v0.12.48 setup and core installers built and published as a GitHub Release; offline checks passed. | User installs Setup.exe and checks model selection, download and connection on their machine. |
+| W-20261104-66 | DONE | Codex | Desktop model setup source published to origin/main at eab0208. | Release followed in W-20261104-67. |
+| W-20261104-65 | SUPERSEDED | Codex | NodePack source pushed at 70ec19e; desktop unified setup made SFC optional, verifies chosen separator, offers HTDemucs and installs integration without an SFC checkpoint. | Packaged in W-20261104-67; user acceptance remains there. |
 | W-20261103-64 | WAITING_USER | Codex | Quick eased Arrange/normal view transition mirrored to NodePack; publish latest source from both repositories. | User checks the transition in desktop and NodePack with representative media. |
 | W-20261031-63 | WAITING_USER | Codex | Group-row M/S, level and Ctrl-pan bus controls plus a CSS horizontal master fader, persisted and applied to preview/mix/video export; mirrored NodePack source and built assets. | User checks group and master controls with real audio in the dev app. |
 | W-20261031-62 | WAITING_USER | Codex | Projects actions moved beside the modal heading in desktop source and mirrored NodePack; compact single-row header, no installer. | User checks the Projects header at their layout scale in the dev app. |
@@ -82,9 +83,19 @@ changes before registering or editing work.
 
 ### Next actions
 
-1. User requests a desktop package when ready, then checks the revised model selection and first-run setup. The fixed installer remains 0.12.46 until packaging is requested.
+1. User installs the published v0.12.48 Setup.exe and checks model selection, model download and connection with their local ComfyUI.
 
 ## CHRONOLOGICAL LOG
+
+### W-20261104-67: Windows 0.12.48 release
+
+- Agent: Codex | Provider: OpenAI | Surface: Codex desktop
+  Time: 2026-11-04T02:22:10+03:00 | Work: W-20261104-67
+  Change: Bumped desktop package metadata to 0.12.48, built the fixed-name Core and unified Setup installers, tagged source commit e858f5a as v0.12.48, and published both binaries to the GitHub release. The published Setup.exe is 116127744 bytes with SHA-256 a146d783d43a6a72e45ae3eb443d6c65aed711b6d530796ec01da223051f067d. The Core.exe is 116044979 bytes with SHA-256 dde0cb9f3ed14209f750eb6b132590836cc3dc742396002d4403f6c28a930077. Unrelated local media and Ableton files were not committed.
+  Validation: All 235 offline JS tests passed; TypeScript/Vite and Windows packaging completed. All eight embedded setup resources matched source SHA-256 values. The Core.exe reports product version 0.12.48. Public GitHub release metadata shows a published, non-draft v0.12.48 with both uploaded assets, and their API-reported sizes and digests match local artifacts. No installer was launched, no live ComfyUI or model download was tested, and no media was played.
+  Artifacts: package.json, package-lock.json, docs/HANDOFF.md; local ignored release/Stem-Studio-Core.exe and release/Stem-Studio-Setup.exe; GitHub release https://github.com/uniqornate/Comfy-Stem-Studio/releases/tag/v0.12.48.
+  Limits: Both Windows binaries are unsigned. Setup behavior and audio quality still need user-run acceptance. SAM, GuideSep and sound-generation models remain in-app preparation steps.
+  Next: User installs Setup.exe and reports any first-run setup or model download issue.
 
 ### W-20261104-66: Desktop source publication
 
