@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { channelEdit } from '../src/clip-edits.mjs';
 import { validGroups } from '../src/channel-groups.mjs';
 import { nativePath, nativeRelative } from './native-media.mjs';
-import { isSourcePath } from './media-types.mjs';
+import { isAudioPath, isSourcePath } from './media-types.mjs';
 
 const idle = () => ({ phase: 'idle', message: '', stems: [], canCancel: false });
 const nameOf = value => String(value || 'Untitled project').replace(/[\x00-\x1f]/g, '').trim().slice(0, 100) || 'Untitled project';
@@ -54,6 +54,11 @@ function view(value = {}) {
     if (timeline.edits) for (const edit of Object.values(timeline.edits)) channelEdit(edit, 864000);
     for (const px of [timeline.rowHeight, ...Object.values(timeline.rowHeights || {})]) if (px !== undefined && !(Number.isFinite(px) && px >= 24 && px <= 400)) throw Error('Invalid channel height.');
     for (const mix of Object.values(timeline.mix)) if (!mix || typeof mix.mute !== 'boolean' || typeof mix.solo !== 'boolean' || !Number.isFinite(mix.level) || mix.level < 0 || mix.level > 1 || (mix.pan !== undefined && !(Number.isFinite(mix.pan) && mix.pan >= -1 && mix.pan <= 1))) throw Error('Invalid channel mix.');
+    if (timeline.masterLevel !== undefined && !(Number.isFinite(timeline.masterLevel) && timeline.masterLevel >= 0 && timeline.masterLevel <= 1)) throw Error('Invalid master level.');
+    if (timeline.groupMix !== undefined) {
+      if (!timeline.groupMix || typeof timeline.groupMix !== 'object' || Array.isArray(timeline.groupMix)) throw Error('Invalid group mix.');
+      for (const mix of Object.values(timeline.groupMix)) if (!mix || typeof mix.mute !== 'boolean' || typeof mix.solo !== 'boolean' || !Number.isFinite(mix.level) || mix.level < 0 || mix.level > 1 || (mix.pan !== undefined && !(Number.isFinite(mix.pan) && mix.pan >= -1 && mix.pan <= 1))) throw Error('Invalid group mix.');
+    }
   }
   if (result.lastGuidance) {
     const g = result.lastGuidance;
@@ -72,6 +77,17 @@ export class Projects {
   }
   serial(fn) { const next = this.queue.then(fn); this.queue = next.catch(() => {}); return next; }
   info() { return { id: this.current.id, name: this.current.name, path: this.path, updatedAt: this.current.updatedAt }; }
+  async listRecent() {
+    return Promise.all(this.recent.map(async item => {
+      try {
+        const doc = validate(await json(item.path));
+        if (doc.id !== item.id || !doc.source) return item;
+        if (isAudioPath(doc.source.path)) return { ...item, media: { kind: 'audio' } };
+        const available = (await stat(doc.source.path).catch(() => null))?.isFile();
+        return { ...item, media: { kind: 'video', url: available ? this.expose(doc.source.path) : '' } };
+      } catch { return item; }
+    }));
+  }
   async remember() {
     const entry = this.info(); this.recent = [entry, ...this.recent.filter(item => item.path !== entry.path && item.id !== entry.id)].slice(0, 20);
     await atomic(join(this.root, 'projects.json'), { last: this.path, recent: this.recent });

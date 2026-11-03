@@ -75,7 +75,7 @@ app.whenReady().then(async () => {
   const ensureProject = () => projectReady ||= projects.serial(() => projects.boot());
   const idleProject = () => { if (separation.active || videoExporter.active || audioRenderer.active) throw Error('Finish or cancel the active processing/export before switching projects.'); };
   handle('project:get', async () => { const boot = await ensureProject(); return projects.serial(() => projects.hydrate(boot.warnings, false)); });
-  handle('project:recent', async () => { await ensureProject(); return projects.recent; });
+  handle('project:recent', async () => { await ensureProject(); return projects.listRecent(); });
   handle('project:save', async payload => { await ensureProject(); return projects.serial(() => projects.save(payload)); });
   handle('project:action', async (action, payload, argument) => {
     await ensureProject();

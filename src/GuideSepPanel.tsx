@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FileAudio, LoaderCircle, X } from 'lucide-react';
 import type { Profile, ReferenceAudio, SAMState } from './types';
+import { ReferencePlayer } from './ReferencePlayer';
 
 const preparingPhase = (state: SAMState | null) => !!state && !['idle', 'complete', 'failed', 'cancelled'].includes(state.phase);
 export const guidesepPreparing = preparingPhase;
@@ -35,6 +36,7 @@ export function GuideSepPanel({ profile, engine, state, setState, reference, set
       </button>
       {reference && <button type="button" className="icon-button" aria-label="Clear reference" disabled={busy} onClick={() => setReference(null)}><X size={13}/></button>}
     </div>
+    {reference && <ReferencePlayer key={reference.url} reference={reference}/>}
     <label className="reference-offset" data-tip={'Reference start offset\nSeconds into the processed region where your reference begins. Negative skips the first seconds of the reference.'}><span>Reference starts at</span><input type="number" step="0.1" min="-600" max="600" value={offsetText} disabled={busy} onChange={event => { setOffsetText(event.target.value); const value = Number(event.target.value); if (event.target.value.trim() !== '' && Number.isFinite(value)) setOffset(Math.max(-600, Math.min(600, value))); }} onBlur={() => setOffsetText(String(offset))}/><em>s</em></label>
     <p className="helper">Pulls the instrument that matches your reference. 16 kHz mono, so output is band-limited.</p>
     {engine && !engine.guidesep && <p className="helper">Update the integration and restart idle ComfyUI to enable GuideSep.</p>}

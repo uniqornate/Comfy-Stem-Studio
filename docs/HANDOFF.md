@@ -14,6 +14,17 @@ changes before registering or editing work.
 
 | Work | Status | Owner | Scope | Next |
 |---|---|---|---|---|
+| W-20261103-64 | WAITING_USER | Codex | Quick eased Arrange/normal view transition mirrored to NodePack; publish latest source from both repositories. | User checks the transition in desktop and NodePack with representative media. |
+| W-20261031-63 | WAITING_USER | Codex | Group-row M/S, level and Ctrl-pan bus controls plus a CSS horizontal master fader, persisted and applied to preview/mix/video export; mirrored NodePack source and built assets. | User checks group and master controls with real audio in the dev app. |
+| W-20261031-62 | WAITING_USER | Codex | Projects actions moved beside the modal heading in desktop source and mirrored NodePack; compact single-row header, no installer. | User checks the Projects header at their layout scale in the dev app. |
+| W-20261031-61 | WAITING_USER | Codex | Recent project rows show lazy video frames or an audio symbol, stronger current-project highlight, and wrapped path tooltips; mirrored NodePack source and rebuilt assets. | User checks video/audio/missing-source rows and long-path hover in the dev app. |
+| W-20261031-60 | WAITING_USER | Codex | Floating preview context menu gains native fullscreen/exit, preserving its prior position and size; mirrored NodePack source, no installer. | User checks fullscreen entry, Esc/context-menu exit, playback and restored floating position in the dev app. |
+| W-20261031-59 | WAITING_USER | Codex | Native non-passive Alt+wheel timeline zoom blocks page scroll; searchable help covers current editing shortcuts. Mirrored NodePack source; no installer. | User checks zoom without page scroll and searches both Help tabs in the dev app. |
+| W-20261031-58 | WAITING_USER | Codex | Alt+wheel cursor-anchored timeline zoom and waveform-following ghost shade at 75% of prior maximum, mirrored to NodePack; no installer. | User checks zoom anchoring and shade with real media in the dev app. |
+| W-20261031-57 | WAITING_USER | Codex | Ghost clip shade now scales from transparent to half strength with four-edge fade; expanded timeline has matching top and bottom gaps. Mirrored NodePack source, no installer. | User checks ghost slider and expanded spacing in the dev app. |
+| W-20261031-56 | WAITING_USER | Codex | Ctrl+B selected-channel split, quiet clip copy, overwrite move/paste, frame-limited drag and ghost waveform contrast mirrored with NodePack; no installer packaged. | User checks editing and ghost contrast in the dev app with media. |
+| W-20261031-55 | WAITING_USER | Codex | Desktop source 0.12.47 keeps SAM span frame cards separated and draggable; no new installer packaged by user request. | User checks card drag and spacing in the dev app; package only when requested. |
+| W-20261031-54 | WAITING_USER | Codex | 0.12.46 GuideSep reference player, one-click SAM visual target and sound-span frame previews; mirrored NodePack source and fixed Windows setup rebuilt. | User installs setup and checks the GuideSep and SAM modal interactions with their media. |
 | W-20261030-53 | WAITING_USER | Codex | Desktop 0.12.45 source and Windows release published. | User installs the published setup and performs live ComfyUI/media acceptance. |
 | W-20261027-52 | WAITING_USER | Codex | 0.12.45: audio-only transfer before separation, with bounded audio sections above 96 MiB; mirrored NodePack 0.13.38. | User installs fixed-path setup, restarts ComfyUI and tests long source. |
 | W-20261025-51 | WAITING_USER | Codex | 0.12.44: stable Shift multi-channel selection on pointer press; mirrored with NodePack 0.13.37. | User checks repeated Shift-clicks on channel headers in the running app. |
@@ -69,9 +80,142 @@ changes before registering or editing work.
 
 ### Next actions
 
-1. User installs release/Stem-Studio-Setup.exe, restarts ComfyUI and tests the 293 MiB video, then a recording whose extracted audio exceeds 96 MiB. Earlier UI acceptance remains user-owned.
+1. User checks the Arrange/normal view transition and group/master controls with real media in desktop and NodePack. The fixed installer remains 0.12.46 until packaging is requested.
 
 ## CHRONOLOGICAL LOG
+
+### W-20261103-64: Quick Arrange view transition and repository publication
+
+- Agent: Codex (GPT-6) | Provider: OpenAI | Surface: Codex desktop
+
+  Time: 2026-11-03T18:44:43+03:00 | Work: W-20261103-64
+
+  Trigger: User requested a quicker, restrained Pantam-style eased spring between normal and Arrange views, then asked to push the latest desktop and NodePack repositories.
+  Change: Replaced the abrupt hidden-grid switch with a 260 ms three-row layout transition and a short panel fade. Kept the floating preview and the same timeline row during the transition. Added inert state to collapsed controls, and disabled motion for reduced-motion preference. Mirrored source to NodePack.
+  Validation: Desktop TypeScript/Vite build and full JS test suite passed; NodePack TypeScript/Vite build and 161 JS tests passed. Both origin/main branches were even with local main before publication. No app window, browser, playback, ComfyUI job or installer was launched.
+  Artifacts: src/main.tsx, src/styles.css, docs/HANDOFF.md; earlier pending source, tests and assets included in the same publication.
+  Next: User verifies both view directions and group/master behavior with real media.
+
+### W-20261031-63: Group buses and master fader
+
+- Agent: Codex (GPT-6) | Provider: OpenAI | Surface: Codex desktop
+
+  Time: 2026-10-31T19:32:50+03:00 | Work: W-20261031-63
+
+  Trigger: User requested aligned mute, solo, level and left/right controls on group rows and a realistic horizontal master fader immediately left of Arrange view.
+  Change: Group rows now use the channel control layout and a named group bus that retains each child's own settings. Group solo is exclusive by default and Ctrl-additive across groups. The master fader is CSS-drawn, controls original preview volume and scales resolved stem mix levels. Group and master values persist with each timeline, participate in undo/redo, and feed preview, mix export and current-mix video export. Mirrored the UI and mix logic into NodePack; no installer or installed ComfyUI copy changed.
+  Validation: Both TypeScript/Vite builds and git diff --check passed. Targeted synthetic tests passed (44 desktop, 59 NodePack), including grouped detail children, project restore and master original-audio volume. No app launch, playback or ComfyUI live test performed.
+  Artifacts: src/StemTimeline.tsx, src/MasterFader.tsx, src/group-mix.mjs, src/group-mix.d.mts, src/media-transport.mjs, src/media-transport.d.mts, src/types.ts, src/styles.css, electron/projects.mjs, test/group-mix.test.mjs, test/media-transport.test.mjs, test/projects.test.mjs, docs/HANDOFF.md.
+  Next: User checks bus controls, master fader and export parity with real media in the dev app.
+
+### W-20261031-62: Projects actions in the header
+
+- Agent: Codex (GPT-6) | Provider: OpenAI | Surface: Codex desktop
+
+  Time: 2026-10-31T18:50:32+03:00 | Work: W-20261031-62
+
+  Trigger: User requested the New, Open, Save as, Show folder and Relink video buttons beside the Projects modal title.
+  Change: Moved the existing action buttons into the modal header, retained their handlers and disabled states, and removed the former action row. Kept the modal width and used compact single-row spacing. Mirrored the change into NodePack source and rebuilt its bundled app. No installer or installed ComfyUI copy changed.
+  Validation: Desktop and NodePack TypeScript/Vite builds and git diff --check passed. No app launch or live UI test performed.
+  Artifacts: src/main.tsx, src/styles.css, docs/HANDOFF.md.
+  Next: User checks the Projects header at their layout scale in the dev app.
+
+### W-20261031-61: Project list previews and compact tooltips
+
+- Agent: Codex (GPT-6) | Provider: OpenAI | Surface: Codex desktop
+
+  Time: 2026-10-31T18:45:46+03:00 | Work: W-20261031-61
+
+  Trigger: User requested video previews in the project list, a music icon for audio-only sources, yellow current-project highlighting, and no overflow in the long-path hover card.
+  Change: Recent-project metadata now includes the validated source media type and an ephemeral local video URL. Visible video rows seek a muted, paused frame; audio rows show a music symbol, and missing sources fall back to an icon. Strengthened the active row highlight and constrained/wrapped tooltip paths. Mirrored UI and metadata behavior into NodePack and rebuilt web assets. No installer or installed ComfyUI copy changed.
+  Validation: Desktop and NodePack TypeScript/Vite builds and git diff --check passed; synthetic project tests passed (13 desktop, 28 NodePack). No app launch, browser, media playback or ComfyUI live test performed.
+  Artifacts: electron/projects.mjs, electron/main.mjs, src/ProjectPreview.tsx, src/main.tsx, src/types.ts, src/styles.css, test/projects.test.mjs, docs/HANDOFF.md.
+  Next: User checks video, audio and missing-source rows, active highlight and long-path hover card in the running dev app.
+
+### W-20261031-60: Floating preview fullscreen
+
+- Agent: Codex (GPT-6) | Provider: OpenAI | Surface: Codex desktop
+
+  Time: 2026-10-31T18:06:28+03:00 | Work: W-20261031-60
+
+  Trigger: User requested a Fullscreen action in the floating preview right-click menu.
+  Change: Added Fullscreen and Exit fullscreen to the floating preview context menu using the browser Fullscreen API. Kept the menu inside the preview's fullscreen top layer, disabled floating drag/resize while fullscreen, and added contain fit so the whole frame remains visible. Escape uses native fullscreen exit; leaving arrangement or switching to ghost preview exits fullscreen. The normal floating position and size remain in state. Mirrored UI source to NodePack and rebuilt its web assets. No installer or installed ComfyUI copy changed.
+  Validation: Desktop and NodePack TypeScript/Vite builds and git diff --check passed after the final change. No app launch, browser, media playback or ComfyUI live test performed.
+  Artifacts: src/main.tsx, src/styles.css, docs/HANDOFF.md.
+  Next: User checks fullscreen entry, Esc and menu exit, whole-frame fit, playback and restored floating position/size in the running dev app.
+
+### W-20261031-59: Non-scrolling timeline zoom and searchable Help
+
+- Agent: Codex (GPT-6) | Provider: OpenAI | Surface: Codex desktop
+
+  Time: 2026-10-31T17:43:07+03:00 | Work: W-20261031-59
+
+  Trigger: User requested Alt+wheel timeline zoom without page scrolling, missing shortcut help entries, and Help search.
+  Change: Replaced the React wheel handler with a native non-passive timeline viewport listener that prevents default scrolling during Alt+wheel zoom. Added Help search across shortcut rows and model cards, with empty states. Documented Alt+wheel, redo, selected-channel splitting and group toggling; clarified Delete. Mirrored UI source to NodePack and rebuilt its bundled web assets. No installer or installed ComfyUI copy changed.
+  Validation: Desktop and NodePack TypeScript/Vite builds and git diff --check passed. No app launch, browser, media playback or ComfyUI live test performed.
+  Artifacts: src/StemTimeline.tsx, src/ShortcutsPanel.tsx, src/shortcuts.mjs, src/styles.css, docs/HANDOFF.md.
+  Next: User checks that Alt+wheel zoom leaves the page stationary and that Help search filters both Shortcuts and Models in the running dev app.
+
+### W-20261031-58: Cursor-anchored wheel zoom and waveform shade
+
+- Agent: Codex (GPT-6) | Provider: OpenAI | Surface: Codex desktop
+
+  Time: 2026-10-31T17:35:45+03:00 | Work: W-20261031-58
+
+  Trigger: User requested Alt+wheel timeline zoom, a clip shade that roughly follows waveform height rather than filling the clip, and another 25 percent reduction in maximum shade.
+  Change: Added smooth Alt+wheel zoom from 1x to 8x with the hovered timeline time held under the pointer. Replaced the rectangular ghost clip fill with a bounded SVG envelope based on waveform peaks, retaining the four-edge fade. The center shade now scales from zero to 0.25875, which is 75 percent of the prior 0.345 maximum. The envelope is generated only while ghost preview is active. Mirrored source into NodePack and rebuilt web assets. No installer or installed ComfyUI copy changed.
+  Validation: Desktop and NodePack TypeScript/Vite builds and git diff --check passed. No app launch, browser, media playback or ComfyUI live test performed.
+  Artifacts: src/StemTimeline.tsx, src/styles.css, docs/HANDOFF.md.
+  Next: User checks Alt+wheel around the hovered time, silent and loud waveform shade regions, zero and full ghost opacity, and responsiveness with a long clip.
+
+### W-20261031-57: Ghost shade and expanded spacing
+
+- Agent: Codex (GPT-6) | Provider: OpenAI | Surface: Codex desktop
+
+  Time: 2026-10-31T17:21:11+03:00 | Work: W-20261031-57
+
+  Trigger: User found the clip shade visible even when ghost video opacity was zero, wanted half the maximum shade with fading at all four edges, and equal top and bottom space around the expanded timeline.
+  Change: Replaced the fixed-minimum dark clip fill with a radial four-edge fade whose center alpha is exactly 0.345 times the video opacity, including live knob preview. Removed the empty expanded-layout grid row and its extra top gap. Mirrored the source into NodePack and rebuilt its web assets. No installer or installed ComfyUI copy changed.
+  Validation: Desktop and NodePack TypeScript/Vite builds and git diff --check passed. No app launch, browser, media playback or ComfyUI live test performed.
+  Artifacts: src/StemTimeline.tsx, src/styles.css, docs/HANDOFF.md.
+  Next: User checks ghost opacity at 0, intermediate and 1, faded clip edges and equal expanded-layout outer gaps in the running dev app.
+
+### W-20261031-56: Timeline overwrite editing and ghost contrast
+
+- Agent: Codex (GPT-6) | Provider: OpenAI | Surface: Codex desktop
+
+  Time: 2026-10-31T17:12:38+03:00 | Work: W-20261031-56
+
+  Trigger: User reported a misleading copy notice after split, Ctrl+B splitting every channel, lag while trimming, move/paste refusal on occupied time, and weak waveform contrast over the ghost video.
+  Change: Removed the successful copy banner from the error area. Ctrl+B targets selected channel(s), with all channels only when none is selected. A click inside a selected channel keeps that selection while positioning the playhead. Move and paste overwrite covered time, retaining uncovered source-aligned fragments. Drag work is limited to animation frames; removed large SVG will-change allocation. Ghost clips gain a cheap dark backdrop proportional to video opacity instead of a large SVG drop-shadow filter. Mirrored UI and edit logic to NodePack source and rebuilt its web assets. No installer packaged or installed ComfyUI files changed.
+  Validation: Desktop and NodePack TypeScript/Vite builds passed; focused clip-edit tests passed in both repositories, including overlap and source-time checks. No app launch, media playback, browser or ComfyUI live test performed.
+  Artifacts: src/StemTimeline.tsx, src/clip-edits.mjs, src/styles.css, test/clip-edits.test.mjs, docs/HANDOFF.md.
+  Next: User checks selected and unselected Ctrl+B, occupied-time move/paste and undo, trim responsiveness, and ghost contrast in the running dev app.
+
+### W-20261031-55: Draggable SAM span frames without overlap
+
+- Agent: Codex (GPT-6) | Provider: OpenAI | Surface: Codex desktop
+
+  Time: 2026-10-31T15:49:03+03:00 | Work: W-20261031-55
+
+  Trigger: User screenshots showed the SAM IN/OUT preview cards overlapping when sound-example handles approach, and requested dragging the cards directly. User explicitly postponed packaging.
+  Change: Replaced stacked cards with bounded side-by-side positioning and a fixed gap. Dragging each frame card now adjusts its matching span edge using relative pointer movement, with keyboard nudging retained. Added short audio-versus-video prompt explanations in the SAM tooltips. Mirrored the source changes into NodePack 0.13.40. Desktop source version is 0.12.47; the existing 0.12.46 setup was not rebuilt.
+  Validation: Three focused pure-layout checks passed in both repositories, covering near, distant and narrow positions. Desktop and NodePack TypeScript/Vite builds and git diff --check passed. No app launch, media playback, UI automation, model run or user-media test was performed.
+  Artifacts: src/RangeBar.tsx, src/range-preview-layout.mjs, src/range-preview-layout.d.mts, src/SAMGuidanceEditor.tsx, src/styles.css, test/range-preview-layout.test.mjs, package.json, package-lock.json, docs/HANDOFF.md.
+  Next: User checks close-handle spacing, IN/OUT card dragging, keyboard adjustment and video-frame seek in the dev app.
+
+### W-20261031-54: GuideSep audition and compact SAM guidance
+
+- Agent: Codex (GPT-6) | Provider: OpenAI | Surface: Codex desktop
+
+  Time: 2026-10-31T15:41:41+03:00 | Work: W-20261031-54
+
+  Trigger: User requested an in-modal GuideSep reference player, simpler SAM visual-target activation, and video-frame previews at both sound-example span handles.
+  Change: Added a compact play/pause, stop and seek player for the selected GuideSep reference. SAM visual guidance now opens with a single Visual target button; Picture only hides the redundant target picker. The sound-example span displays source-video frames and times above its start and end handles, staggered when they overlap. Mirrored source changes in the NodePack repository. Bumped desktop source to 0.12.46 and rebuilt the fixed-path Windows setup.
+  Validation: Desktop and NodePack TypeScript/Vite builds passed; git diff --check passed. NodePack app assets were rebuilt. The desktop NSIS core was built in an isolated temporary output because the running managed proxy locked QuietProcess.exe and the fixed unpack directory; the core was copied to release with matching SHA-256, and the setup verified all eight embedded resource hashes. No app/UI launch, media playback, live ComfyUI inference or visual acceptance was performed.
+  Limits: The installed ComfyUI NodePack copy is still 0.13.32 and was not changed while running. New NodePack source is 0.13.39; its live UI needs an explicit installation/update and user test. Source-video codecs may prevent frame preview in either surface.
+  Artifacts: src/ReferencePlayer.tsx, src/GuideSepPanel.tsx, src/RangeBar.tsx, src/SAMGuidanceEditor.tsx, src/DetailPicker.tsx, src/main.tsx, src/styles.css, package.json, package-lock.json, release/Stem-Studio-Core.exe, release/Stem-Studio-Setup.exe, docs/HANDOFF.md.
+  Next: User installs the desktop setup and checks reference playback, one-click visual guidance and frame cards using their own media.
 
 ### W-20261030-53: Desktop 0.12.45 repository and release
 

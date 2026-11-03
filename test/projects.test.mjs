@@ -26,9 +26,25 @@ async function fixture(t) {
   return { root, make, ...made, opened, session, source, audio, stem, run, payload: { projectId: session.info.id, runs: [run], view: {} } };
 }
 
+test('recent projects identify video and audio media without storing preview URLs', async t => {
+  const f = await fixture(t);
+  const video = (await f.projects.listRecent()).find(item => item.id === f.session.info.id);
+  assert.equal(video.media.kind, 'video');
+  assert.match(video.media.url, /^app-media:\/\/source\//);
+  const audioPath = join(f.root, 'song.wav'); await writeFile(audioPath, 'synthetic audio reference');
+  const audio = await f.projects.attach({ url: f.expose(audioPath) });
+  const listed = (await f.projects.listRecent()).find(item => item.id === audio.info.id);
+  assert.deepEqual(listed.media, { kind: 'audio' });
+  const stored = await readFile(audio.info.path, 'utf8');
+  assert.ok(!stored.includes('app-media:'));
+  await unlink(f.source);
+  const missing = (await f.projects.listRecent()).find(item => item.id === f.session.info.id);
+  assert.deepEqual(missing.media, { kind: 'video', url: '' });
+});
+
 test('autosave survives restart/cache deletion and restores mix, groups, transport and last project', async t => {
   const f = await fixture(t);
-  f.payload.view = { model: 'bandit', selectedRun: 'take-a', transport: { position: 3.2, duration: 10, selection: { start: 2, end: 4 }, loopLocked: true }, timelines: { 'take-a': { mix: { 'channel-a': { mute: true, solo: false, level: .3 } }, collapsed: ['channel-a'], zoom: 4, edits: { 'channel-a': { clips: [{id:'left',start:0,end:2},{id:'right',start:4,end:8}], gains:[{start:1,end:5,db:-6}] } }, waveHeight: .8, scrollLeft: 23, scrollTop: 9 } } };
+  f.payload.view = { model: 'bandit', selectedRun: 'take-a', transport: { position: 3.2, duration: 10, selection: { start: 2, end: 4 }, loopLocked: true }, timelines: { 'take-a': { mix: { 'channel-a': { mute: true, solo: false, level: .3 } }, groups: [{ id: 'group-a', name: 'Brush', members: ['channel-a'] }], groupMix: { 'group-a': { mute: false, solo: false, level: .65, pan: -.2 } }, masterLevel: .72, collapsed: ['channel-a'], zoom: 4, edits: { 'channel-a': { clips: [{id:'left',start:0,end:2},{id:'right',start:4,end:8}], gains:[{start:1,end:5,db:-6}] } }, waveHeight: .8, scrollLeft: 23, scrollTop: 9 } } };
   await f.projects.save(f.payload); await unlink(f.audio);
   const fresh = f.make(), session = await fresh.projects.boot();
   assert.equal(session.info.id, f.session.info.id); assert.equal(session.source.missing, false);

@@ -3,7 +3,7 @@ const offsetOf = clip => clip.offset || 0;
 export const placedStart = clip => clip.start + offsetOf(clip);
 export const placedEnd = clip => clip.end + offsetOf(clip);
 // A clip plays the source range [start, end] and sits on the timeline at [start + offset, end + offset].
-// Clips never overlap on the timeline and stay inside it; gain regions are always in timeline time.
+// The visible result is kept non-overlapping; an overwrite cuts the covered parts of older clips away.
 export function channelEdit(value, duration) {
   if (!finite(duration) || duration < 0) throw Error('Invalid channel duration.');
   if (!value) return { clips: duration ? [{ id: 'full', start: 0, end: duration }] : [], gains: [] };
@@ -42,16 +42,26 @@ export function trimEdit(value, id, edge, at, duration) {
   edit.clips[index] = clip;
   return channelEdit(edit, duration);
 }
-// Slides a clip along the timeline so that it starts at `target`, stopping at its neighbours and at the ends.
+function overwrite(clips, incoming) {
+  const start = placedStart(incoming), end = placedEnd(incoming);
+  return [...clips.flatMap(clip => {
+    const left = placedStart(clip), right = placedEnd(clip);
+    if (right <= start || left >= end) return [clip];
+    const fragments = [], shift = offsetOf(clip);
+    if (left < start - 1e-6) fragments.push({ ...clip, id: `${clip.id.slice(0, 70)}-L-${start.toFixed(3)}`, end: start - shift });
+    if (right > end + 1e-6) fragments.push({ ...clip, id: `${clip.id.slice(0, 70)}-R-${end.toFixed(3)}`, start: end - shift });
+    return fragments;
+  }), incoming].sort((a, b) => placedStart(a) - placedStart(b));
+}
+// Slides a clip along the timeline. Covered material in other clips is overwritten, while their uncovered sides remain.
 export function moveEdit(value, id, target, duration) {
   const edit = fitEdit(value, duration), index = edit.clips.findIndex(clip => clip.id === id);
   if (index < 0) return edit;
-  const clip = { ...edit.clips[index] }, before = edit.clips[index - 1], after = edit.clips[index + 1], width = clip.end - clip.start;
-  const low = before ? placedEnd(before) : 0, high = Math.max(low, (after ? placedStart(after) : duration) - width);
-  const start = Math.max(low, Math.min(high, target)), offset = Math.round((start - clip.start) * 1000) / 1000;
+  const clip = { ...edit.clips[index] }, width = clip.end - clip.start;
+  const start = Math.max(0, Math.min(duration - width, target)), offset = Math.round((start - clip.start) * 1000) / 1000;
   if (Math.abs(offset) > 1e-6) clip.offset = offset; else delete clip.offset;
-  edit.clips[index] = clip;
-  return channelEdit(edit, duration);
+  const clips = overwrite(edit.clips.filter(item => item.id !== id), clip);
+  return clips.length <= 256 ? channelEdit({ ...edit, clips }, duration) : edit;
 }
 export function gainEdit(value, start, end, db, duration) {
   const edit = fitEdit(value, duration);
@@ -78,23 +88,15 @@ export function audibleSegments(value, duration, offset = 0, until = duration) {
   }
   return result;
 }
-// Puts a copy of a clip's audio (source range `clip.start` to `clip.end`) on the timeline as close to `desired` as free
-// space allows. Existing clips, including the one being copied, are never moved or overlapped. Returns null when no gap is
-// wide enough. `tag` keeps the new id unique.
+// Pastes at the playhead, overwriting occupied time and retaining uncovered parts of older clips.
 export function placeCopy(value, clip, desired, duration, tag = Date.now().toString(36)) {
   const edit = fitEdit(value, duration), width = clip.end - clip.start;
-  if (!(width > 0) || edit.clips.length >= 256) return null;
-  const spans = edit.clips.map(item => [placedStart(item), placedEnd(item)]).sort((a, b) => a[0] - b[0]);
-  const gaps = []; let cursor = 0;
-  for (const [from, to] of spans) { if (from - cursor >= width - 1e-6) gaps.push([cursor, from]); cursor = Math.max(cursor, to); }
-  if (duration - cursor >= width - 1e-6) gaps.push([cursor, duration]);
-  let best = null;
-  for (const [low, high] of gaps) { const start = Math.max(low, Math.min(high - width, desired)), cost = Math.abs(start - desired); if (!best || cost < best.cost) best = { start, cost }; }
-  if (!best) return null;
-  const offset = Math.round((best.start - clip.start) * 1000) / 1000;
+  if (!(width > 0) || width > duration) return null;
+  const start = Math.max(0, Math.min(duration - width, desired));
+  const offset = Math.round((start - clip.start) * 1000) / 1000;
   const copy = { id: `${clip.id.slice(0, 50)}-c-${tag}`, start: clip.start, end: clip.end, ...(Math.abs(offset) > 1e-6 ? { offset } : {}) };
-  const clips = [...edit.clips, copy].sort((a, b) => placedStart(a) - placedStart(b));
-  return { edit: channelEdit({ ...edit, clips }, duration), id: copy.id, start: best.start };
+  const clips = overwrite(edit.clips, copy);
+  return clips.length <= 256 ? { edit: channelEdit({ ...edit, clips }, duration), id: copy.id, start } : null;
 }
 // The clip playing at `at`, if any.
 export function clipAt(value, at, duration) { return fitEdit(value, duration).clips.find(clip => at >= placedStart(clip) && at < placedEnd(clip)) || null; }

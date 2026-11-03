@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Activity, VolumeX, Ghost, Folder, FolderPlus, ArrowDownToLine, Monitor, Layers, Mic, Paintbrush, Trash2, Undo2, Redo2, ZoomIn, ZoomOut, Maximize2, Minimize2, Repeat2, LockKeyhole, X, ChevronDown, ChevronRight, Crosshair, ScanSearch, Film, Scissors } from 'lucide-react';
 import { fitEdit as channelEdit, splitEdit, trimEdit, moveEdit, placedStart, gainEdit, gainAt, placeCopy, clipAt, removeClip, type ChannelEdit } from './clip-edits.mjs';
 import { pointerTime } from './timeline-geometry.mjs';
@@ -16,6 +16,8 @@ import { MixExportModal } from './MixExportModal';
 import { pageZoom } from './page-zoom.mjs';
 import type { MixExportOptions } from './types';
 import { toggleMute, toggleSolo, normalizeSolo } from './solo.mjs';
+import { clearChannelSolos, clearGroupSolos, resolveMix, toggleGroupSolo } from './group-mix.mjs';
+import { MasterFader } from './MasterFader';
 
 type Mix = { mute: boolean; solo: boolean; level: number; pan?: number; restoreMute?: boolean };
 type Take = { id: string; label: string };
@@ -40,11 +42,13 @@ async function decodeStem(ctx: AudioContext, stem: Stem, signal?: AbortSignal) {
 }
 type Gain = { start: number; end: number; db: number };
 const NO_GAINS: Gain[] = [];
+const MAX_GHOST_SHADE = .25875;
 // While a range is dragged its overlay follows these CSS variables, so the lanes are not re-rendered on every move.
 const dragStyle = { left: 'var(--sel-left, 0%)', width: 'var(--sel-width, 0%)' };
 // Draws a clip's waveform. Regions with a gain change are drawn at their new size, on top of the global height knob,
 // so the picture always shows what the volume line is doing.
-const ClipWave = memo(function ClipWave({ label, data, peak, path, duration, clip, gains }: { label: string; data: number[]; peak: number; path: string; duration: number; clip: { start: number; end: number; offset?: number }; gains: Gain[] }) {
+const ClipWave = memo(function ClipWave({ label, data, peak, path, duration, clip, gains, shaded }: { label: string; data: number[]; peak: number; path: string; duration: number; clip: { start: number; end: number; offset?: number }; gains: Gain[]; shaded: boolean }) {
+  const shadeId = useId().replace(/:/g, '');
   const shift = clip.offset || 0;
   const total = Math.max(duration, .001), first = Math.floor(clip.start / total * data.length), last = Math.min(data.length, Math.ceil(clip.end / total * data.length));
   const active = gains.filter(region => region.db !== 0 && region.end > clip.start + shift && region.start < clip.end + shift);
@@ -60,7 +64,25 @@ const ClipWave = memo(function ClipWave({ label, data, peak, path, duration, cli
     return parts.join(' ');
   }, [active.map(region => `${region.start}:${region.end}:${region.db}`).join('|'), path, data, peak, first, last, total, shift]);
   const view = `${clip.start / total * data.length} 0 ${(clip.end - clip.start) / total * data.length} 80`;
-  return <svg viewBox={view} data-view={view} preserveAspectRatio="none" aria-label={`${label} audio waveform`}><path d={d} fill="none" stroke="currentColor" strokeWidth="1"/></svg>;
+  const shade = useMemo(() => {
+    if (!shaded || !data.length) return '';
+    const count = Math.min(1100, data.length), top: string[] = [], bottom: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const from = Math.floor(i * data.length / count), to = Math.max(from + 1, Math.ceil((i + 1) * data.length / count));
+      let amplitude = 0;
+      for (let j = from; j < to; j++) amplitude = Math.max(amplitude, data[j] || 0);
+      const time = (from + to) / 2 / data.length * total + shift;
+      const region = active.find(item => time >= item.start && time < item.end);
+      const gain = region ? 10 ** (region.db / 20) : 1;
+      const height = amplitude > 0 ? Math.min(39.5, amplitude / peak * gain * 40 + 2) : 0;
+      const x = (i + .5) * data.length / count;
+      top.push(`${x.toFixed(2)},${(40 - height).toFixed(2)}`);
+      bottom.push(`${x.toFixed(2)},${(40 + height).toFixed(2)}`);
+    }
+    return `M${top.join(' L')} L${bottom.reverse().join(' L')} Z`;
+  }, [shaded, data, peak, total, shift, active.map(region => `${region.start}:${region.end}:${region.db}`).join('|')]);
+  const left = clip.start / total * data.length, width = (clip.end - clip.start) / total * data.length;
+  return <svg viewBox={view} data-view={view} preserveAspectRatio="none" aria-label={`${label} audio waveform`}>{shaded && <><defs><radialGradient id={shadeId} gradientUnits="userSpaceOnUse" cx={left + width / 2} cy="40" r={Math.max(.001, width / 2)} gradientTransform={`translate(0 40) scale(1 ${80 / Math.max(.001, width)}) translate(0 -40)`}><stop offset="55%" stopColor="#13101a" style={{ stopOpacity: 'var(--ghost-shade, 0)' }}/><stop offset="100%" stopColor="#13101a" stopOpacity="0"/></radialGradient></defs><path className="waveform-shade" d={shade} fill={`url(#${shadeId})`}/></>}<path d={d} fill="none" stroke="currentColor" strokeWidth="1"/></svg>;
 });
 function TimelineScrub({ transport, duration }: { transport: MediaTransport; duration: number }) {
   const position = usePosition(transport);
@@ -78,7 +100,7 @@ export function StemTimeline({ backdrop, pending, renameChannel, deleteChannels,
     if (!result || result.runId !== selectedTake || !result.view) return;
     const view = result.view;
     viewRef.current = view;
-    setMix(normalizeSolo(view.mix)); setEdits(view.edits || {}); setGroups(view.groups || []);
+    setMix(normalizeSolo(view.mix)); setGroupMix(view.groupMix || {}); setMasterLevel(view.masterLevel ?? 1); setEdits(view.edits || {}); setGroups(view.groups || []);
     setChannelColors(view.channelColors || {}); setCollapsed(new Set(view.collapsed || []));
     setRowHeight(clampRow(view.rowHeight ?? ROW_DEFAULT)); setRowHeights(view.rowHeights || {});
     setZoom(view.zoom); setWaveHeight(view.waveHeight);
@@ -144,6 +166,11 @@ export function StemTimeline({ backdrop, pending, renameChannel, deleteChannels,
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set(initialView?.collapsed || []));
   const [groups, setGroups] = useState<ChannelGroup[]>(initialView?.groups || []);
   const groupsRef = useRef(groups); groupsRef.current = groups;
+  const [groupMix, setGroupMix] = useState<Record<string, Mix>>(initialView?.groupMix || {});
+  const groupMixRef = useRef(groupMix); groupMixRef.current = groupMix;
+  const [masterLevel, setMasterLevel] = useState(initialView?.masterLevel ?? 1);
+  const masterRef = useRef(masterLevel); masterRef.current = masterLevel;
+  const resolvedMix = useMemo(() => resolveMix(mix, stems, groups, groupMix, masterLevel), [mix, stems, groups, groupMix, masterLevel]);
   // Naming dialog for a new group (ids) or a rename (id), and the right-click menu of a group row.
   const [groupAsk, setGroupAsk] = useState<{ ids?: string[]; id?: string; stem?: string; name: string; color: string | null } | null>(null);
   const [channelColors, setChannelColors] = useState<Record<string, string>>(initialView?.channelColors || {});
@@ -169,9 +196,37 @@ export function StemTimeline({ backdrop, pending, renameChannel, deleteChannels,
   useEffect(() => { if (brushMode) ghostLane.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [brushMode, brushAll, duration]);
   const section = useRef<HTMLElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
-  const viewRef = useRef<TimelineView>({ mix, collapsed: [...collapsed], zoom, waveHeight, rowHeight, rowHeights, scrollLeft: initialView?.scrollLeft || 0, scrollTop: initialView?.scrollTop || 0 });
-  viewRef.current = { ...viewRef.current, mix, edits, groups, channelColors, collapsed: [...collapsed], zoom, waveHeight, rowHeight, rowHeights };
-  useEffect(() => { onViewChange(viewRef.current); }, [mix, edits, groups, channelColors, collapsed, zoom, waveHeight, rowHeight, rowHeights, onViewChange]);
+  const zoomAnchor = useRef<{ fraction: number; x: number } | null>(null);
+  useLayoutEffect(() => {
+    const viewport = scroll.current, anchor = zoomAnchor.current;
+    if (!viewport || !anchor) return;
+    zoomAnchor.current = null;
+    const gutter = viewport.querySelector<HTMLElement>('.track-ruler-label')?.offsetWidth || 0;
+    viewport.scrollLeft = Math.max(0, Math.min(viewport.scrollWidth - viewport.clientWidth, anchor.fraction * (viewport.scrollWidth - gutter) - (anchor.x - gutter)));
+  }, [zoom]);
+  function zoomWheel(event: WheelEvent) {
+    if (!event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const viewport = scroll.current; if (!viewport) return;
+    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1);
+    const next = Math.max(1, Math.min(8, zoom * Math.exp(-delta * .0018)));
+    if (Math.abs(next - zoom) < .0001) return;
+    const gutter = viewport.querySelector<HTMLElement>('.track-ruler-label')?.offsetWidth || 0;
+    const x = Math.max(gutter, Math.min(viewport.clientWidth, (event.clientX - viewport.getBoundingClientRect().left) / pageZoom()));
+    zoomAnchor.current = { fraction: Math.max(0, Math.min(1, (viewport.scrollLeft + x - gutter) / Math.max(1, viewport.scrollWidth - gutter))), x };
+    setZoom(next);
+  }
+  const zoomWheelRef = useRef(zoomWheel); zoomWheelRef.current = zoomWheel;
+  useEffect(() => {
+    const viewport = scroll.current; if (!viewport) return;
+    const wheel = (event: WheelEvent) => zoomWheelRef.current(event);
+    viewport.addEventListener('wheel', wheel, { passive: false });
+    return () => viewport.removeEventListener('wheel', wheel);
+  }, []);
+  const viewRef = useRef<TimelineView>({ mix, groupMix, masterLevel, collapsed: [...collapsed], zoom, waveHeight, rowHeight, rowHeights, scrollLeft: initialView?.scrollLeft || 0, scrollTop: initialView?.scrollTop || 0 });
+  viewRef.current = { ...viewRef.current, mix, groupMix, masterLevel, edits, groups, channelColors, collapsed: [...collapsed], zoom, waveHeight, rowHeight, rowHeights };
+  useEffect(() => { onViewChange(viewRef.current); }, [mix, groupMix, masterLevel, edits, groups, channelColors, collapsed, zoom, waveHeight, rowHeight, rowHeights, onViewChange]);
   useEffect(() => { setPicked(previous => { const keep = new Set([...previous].filter(id => stems.some(stem => stem.id === id))); return keep.size === previous.size ? previous : keep; }); }, [stems.map(stem => stem.id).join(',')]);
   useEffect(() => { setGroups(previous => pruneGroups(previous, stems)); }, [stems.map(stem => stem.id).join(',')]);
   useEffect(() => { setChannelColors(previous => { const keep = Object.fromEntries(Object.entries(previous).filter(([id]) => stems.some(stem => stem.id === id))); return Object.keys(keep).length === Object.keys(previous).length ? previous : keep; }); }, [stems.map(stem => stem.id).join(',')]);
@@ -243,6 +298,7 @@ export function StemTimeline({ backdrop, pending, renameChannel, deleteChannels,
   useEffect(() => { if (scroll.current && !loading) { scroll.current.scrollLeft = viewRef.current.scrollLeft; scroll.current.scrollTop = viewRef.current.scrollTop; } }, [loading]);
   const editDrag = useRef<{ kind: 'gain' | 'start' | 'end' | 'move' | 'copy'; stem: Stem; id?: string; y: number; db: number; grab: number; initial: ChannelEdit; rect: DOMRect; element?: HTMLElement | null; wave?: { pxPerSecond: number }; latest?: ChannelEdit; copyId?: string } | null>(null);
   const editFrame = useRef<number | null>(null);
+  const editPointer = useRef<{ x: number; y: number } | null>(null);
   const [gainDragging, setGainDragging] = useState(false);
   const dragSnapshot = useRef(false);
   const gesture = useRef<{ kind: 'seek' | 'select'; anchor: number } | null>(null);
@@ -268,11 +324,12 @@ export function StemTimeline({ backdrop, pending, renameChannel, deleteChannels,
     (async () => {
       const decoded: Track[] = []; let memory = 0;
       const planned = normalizeSolo(initialMix(stems, previousMix, independent));
+      const plannedResolved = resolveMix(planned, stems, groupsRef.current, groupMixRef.current, masterRef.current);
       for (const stem of stems) {
         if (stem.missing) continue;
         const cached = cache.current.get(stem.id), position = transport.snapshot().position;
         const nearby = stem.start === undefined || (stem.start <= position + 45 && stem.end! >= position - 5);
-        const want = audibleIn(planned, stem.id) && nearby;
+        const want = audibleIn(plannedResolved, stem.id) && nearby;
         let track = cached;
         if (!track || (want && !track.buffer)) {
           const buffer = await decodeStem(ctx, stem, controller.signal);
@@ -288,7 +345,7 @@ export function StemTimeline({ backdrop, pending, renameChannel, deleteChannels,
         }
         cache.current.set(stem.id, track); decoded.push(track);
       }
-      if (!disposed) { setTracks(decoded); setMix(planned); transport.setAudio(ctx, decoded, planned); }
+      if (!disposed) { setTracks(decoded); setMix(planned); transport.setAudio(ctx, decoded, plannedResolved); }
     })().catch(cause => { if (!disposed) setError(cause.message); }).finally(() => { if (!disposed) setLoading(false); });
     return () => { disposed = true; controller.abort(); transport.pause(); transport.setAudio(null, [], {}); void ctx.close(); };
   }, [signature, independent, transport]);
@@ -307,7 +364,7 @@ export function StemTimeline({ backdrop, pending, renameChannel, deleteChannels,
   useEffect(() => {
     const ctx = ctxRef.current; if (!stems.length || !ctx || loading || loadingCold.current) return;
     const position = transport.snapshot().position;
-    const need = tracks.filter(track => !track.buffer && audibleIn(mix, track.stem.id) && (track.stem.start === undefined || (track.stem.start <= position + 45 && track.stem.end! >= position - 5)));
+    const need = tracks.filter(track => !track.buffer && audibleIn(resolvedMix, track.stem.id) && (track.stem.start === undefined || (track.stem.start <= position + 45 && track.stem.end! >= position - 5)));
     if (!need.length) return;
     let cancelled = false; loadingCold.current = true;
     (async () => {
@@ -316,14 +373,14 @@ export function StemTimeline({ backdrop, pending, renameChannel, deleteChannels,
       let list = tracks.map(track => loaded.has(track.stem.id) ? { ...track, buffer: loaded.get(track.stem.id)! } : track);
       const bytes = (track: Track) => track.buffer ? track.buffer.length * track.buffer.numberOfChannels * 4 : 0;
       let total = list.reduce((sum, track) => sum + bytes(track), 0);
-      list = list.map(track => { if (total > PREVIEW_BUDGET && track.buffer && !audibleIn(mix, track.stem.id)) { total -= bytes(track); return { ...track, buffer: null }; } return track; });
+      list = list.map(track => { if (total > PREVIEW_BUDGET && track.buffer && !audibleIn(resolvedMix, track.stem.id)) { total -= bytes(track); return { ...track, buffer: null }; } return track; });
       if (total > PREVIEW_BUDGET) throw Error('Preview memory limit reached by the audible channels. Mute some channels or download them instead.');
       for (const track of list) cache.current.set(track.stem.id, track);
       setTracks(list); transport.setTracks(list);
     })().catch(cause => { if (!cancelled) setError(cause.message); }).finally(() => { loadingCold.current = false; });
     return () => { cancelled = true; loadingCold.current = false; };
-  }, [mix, tracks, loading, stems.length, horizon, transport]);
-  useEffect(() => { transport.setMix(mix); }, [mix, transport]);
+  }, [resolvedMix, tracks, loading, stems.length, horizon, transport]);
+  useEffect(() => { transport.setMix(resolvedMix); transport.setMasterLevel(masterLevel); }, [resolvedMix, masterLevel, transport]);
   useEffect(() => { transport.setEdits(edits); }, [edits, transport]);
   useEffect(() => {
     if (!groupMenu) return;
@@ -374,11 +431,11 @@ export function StemTimeline({ backdrop, pending, renameChannel, deleteChannels,
     if (kind === 'copy') {
       const clip = clipAt(editsRef.current[target], position, total);
       if (!clip) { notice('Put the playhead over a clip, or hover the channel, then press Ctrl+C.'); return; }
-      clipboard.current = { stemId: target, clip }; notice(`Copied a clip from ${stems.find(stem => stem.id === target)?.label || 'the channel'}. Ctrl+V pastes it at the playhead.`);
+      clipboard.current = { stemId: target, clip }; setError('');
     } else {
       if (!clipboard.current) return;
       const result = placeCopy(editsRef.current[target], clipboard.current.clip, position, total);
-      if (!result) { notice('There is no free space for that clip in this channel.'); return; }
+      if (!result) { notice('This clip cannot fit on the timeline.'); return; }
       remember(); setEdits(previous => ({ ...previous, [target]: result.edit })); setPickedClip({ stem: target, id: result.id });
     }
   };
@@ -392,8 +449,19 @@ export function StemTimeline({ backdrop, pending, renameChannel, deleteChannels,
     };
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
   }, []);
-  const splitAll = useRef(() => {});
-  splitAll.current = () => { remember(); setEdits(previous => Object.fromEntries(stems.map(stem => [stem.id, splitEdit(previous[stem.id], transport.snapshot().position, duration)]))); };
+  const splitAtPlayhead = useRef(() => {});
+  splitAtPlayhead.current = () => {
+    const selected = [...pickedRef.current.picked].filter(id => stems.some(stem => stem.id === id));
+    if (!selected.length && pickedClip && stems.some(stem => stem.id === pickedClip.stem)) selected.push(pickedClip.stem);
+    const targets = selected.length ? selected : stems.map(stem => stem.id);
+    const at = transport.snapshot().position;
+    if (!targets.some(id => { const clip = clipAt(editsRef.current[id], at, duration); return clip && at > placedStart(clip) + .02 && at < clip.end + (clip.offset || 0) - .02; })) return;
+    remember(); setEdits(previous => {
+      const next = { ...previous };
+      for (const id of targets) next[id] = splitEdit(previous[id], at, duration);
+      return next;
+    });
+  };
   useEffect(() => { const key = (event: KeyboardEvent) => { if (!event.ctrlKey || event.altKey || document.querySelector('.modal-backdrop') || (event.target as HTMLElement)?.matches('input:not([type=range]),textarea,[contenteditable=true]')) return; const k = event.key.toLowerCase(); if (k === 'z' || k === 'y') { event.preventDefault(); if (!event.repeat) travelRef.current(k === 'y' || event.shiftKey ? 'redo' : 'undo'); } }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, []);
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -403,7 +471,7 @@ export function StemTimeline({ backdrop, pending, renameChannel, deleteChannels,
     };
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
   }, [transport]);
-  useEffect(() => { const key = (event: KeyboardEvent) => { if (!event.ctrlKey || event.key.toLowerCase() !== 'b' || event.repeat || document.querySelector('.modal-backdrop')) return; if ((event.target as HTMLElement)?.matches('input,textarea,[contenteditable=true]')) return; event.preventDefault(); splitAll.current(); }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, [transport]);
+  useEffect(() => { const key = (event: KeyboardEvent) => { if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'b' || event.repeat || document.querySelector('.modal-backdrop')) return; if ((event.target as HTMLElement)?.matches('input,textarea,[contenteditable=true]')) return; event.preventDefault(); splitAtPlayhead.current(); }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, []);
   // Drag-time overrides on waveform pictures are removed once React has drawn the new clip, so there is no frame in between.
   const clearDirect = () => section.current?.querySelectorAll('svg[data-direct]').forEach(element => { element.removeAttribute('data-direct'); element.removeAttribute('style'); const view = (element as SVGElement).dataset.view; if (view) element.setAttribute('viewBox', view); });
   useLayoutEffect(clearDirect, [edits]);
@@ -459,17 +527,16 @@ export function StemTimeline({ backdrop, pending, renameChannel, deleteChannels,
     // alone. The clip box masks it, so material that is trimmed away is already there when the edge is dragged back out. A
     // dense waveform is expensive to rasterise, which is why the picture is never redrawn during the drag.
     const picture = direct ? clip?.querySelector('svg') as SVGElement | null : null, pxPerSecond = lane.getBoundingClientRect().width / duration;
-    if (picture && base && track) { picture.dataset.direct = '1'; picture.setAttribute('viewBox', `0 0 ${track.peaks.length} 80`); picture.style.width = `${track.duration * pxPerSecond}px`; picture.style.maxWidth = 'none'; picture.style.willChange = 'transform'; picture.style.transform = `translateX(${-base.start * pxPerSecond}px) scaleY(var(--wave-height, .7))`; }
+    if (picture && base && track) { picture.dataset.direct = '1'; picture.setAttribute('viewBox', `0 0 ${track.peaks.length} 80`); picture.style.width = `${track.duration * pxPerSecond}px`; picture.style.maxWidth = 'none'; picture.style.transform = `translateX(${-base.start * pxPerSecond}px) scaleY(var(--wave-height, .7))`; }
     editDrag.current = { kind, stem, id, grab, y: event.clientY, db: gainAt(initial, selection ? (selection.start + selection.end) / 2 : transport.snapshot().position), initial, rect: lane.getBoundingClientRect(), ...(direct && clip && base && track ? { element: clip, wave: { pxPerSecond } } : {}) };
     event.currentTarget.setPointerCapture(event.pointerId); setGainDragging(kind === 'gain');
   }
-  function editMove(event: React.PointerEvent<HTMLElement>) {
-    const drag = editDrag.current; if (!drag) return; event.stopPropagation();
-    if (dragSnapshot.current) { remember(); dragSnapshot.current = false; }
-    const at = pointerTime(event.clientX, drag.rect.left, drag.rect.width, duration);
+  function drawEdit(x: number, y: number) {
+    const drag = editDrag.current; if (!drag) return;
+    const at = pointerTime(x, drag.rect.left, drag.rect.width, duration);
     const placed = drag.kind === 'copy' ? placeCopy(drag.initial, drag.initial.clips.find(clip => clip.id === drag.id)!, at - drag.grab, duration) : null;
     if (drag.kind === 'copy') drag.copyId = placed?.id;
-    const next = drag.kind === 'copy' ? (placed?.edit ?? drag.initial) : drag.kind === 'gain' && selection ? gainEdit(drag.initial, selection.start, selection.end, drag.db + (drag.y - event.clientY) / 2, duration) : drag.kind === 'move' ? moveEdit(drag.initial, drag.id!, at - drag.grab, duration) : trimEdit(drag.initial, drag.id!, drag.kind, at, duration);
+    const next = drag.kind === 'copy' ? (placed?.edit ?? drag.initial) : drag.kind === 'gain' && selection ? gainEdit(drag.initial, selection.start, selection.end, drag.db + (drag.y - y) / 2, duration) : drag.kind === 'move' ? moveEdit(drag.initial, drag.id!, at - drag.grab, duration) : trimEdit(drag.initial, drag.id!, drag.kind, at, duration);
     drag.latest = next;
     if (drag.element && drag.wave && drag.id) {
       const clip = next.clips.find(item => item.id === drag.id);
@@ -480,10 +547,16 @@ export function StemTimeline({ backdrop, pending, renameChannel, deleteChannels,
       }
       return;
     }
-    // Gain and copy change several parts of the row, so they go through state, at most once per frame.
-    if (editFrame.current === null) editFrame.current = requestAnimationFrame(() => { editFrame.current = null; const current = editDrag.current; if (current?.latest) { const edit = current.latest; setEdits(previous => ({ ...previous, [current.stem.id]: edit })); } });
+    // Gain and copy change several parts of the row. Other edits touch only the dragged clip until release.
+    setEdits(previous => ({ ...previous, [drag.stem.id]: next }));
   }
-  function editEnd(event: React.PointerEvent<HTMLElement>) { if (!editDrag.current) return; event.stopPropagation(); const finished = editDrag.current; if (editFrame.current !== null) { cancelAnimationFrame(editFrame.current); editFrame.current = null; } if (finished.latest) { const edit = finished.latest; setEdits(previous => ({ ...previous, [finished.stem.id]: edit })); } else clearDirect(); if (finished.copyId) setPickedClip({ stem: finished.stem.id, id: finished.copyId }); editDrag.current = null; dragSnapshot.current = false; setGainDragging(false); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }
+  function editMove(event: React.PointerEvent<HTMLElement>) {
+    if (!editDrag.current) return; event.stopPropagation();
+    if (dragSnapshot.current) { remember(); dragSnapshot.current = false; }
+    editPointer.current = { x: event.clientX, y: event.clientY };
+    if (editFrame.current === null) editFrame.current = requestAnimationFrame(() => { editFrame.current = null; const point = editPointer.current; if (point) drawEdit(point.x, point.y); });
+  }
+  function editEnd(event: React.PointerEvent<HTMLElement>) { if (!editDrag.current) return; event.stopPropagation(); const finished = editDrag.current; if (editFrame.current !== null) { cancelAnimationFrame(editFrame.current); editFrame.current = null; } if (editPointer.current) { drawEdit(event.clientX, event.clientY); editPointer.current = null; } if (finished.latest) { const edit = finished.latest; setEdits(previous => ({ ...previous, [finished.stem.id]: edit })); } else clearDirect(); if (finished.copyId) setPickedClip({ stem: finished.stem.id, id: finished.copyId }); editDrag.current = null; dragSnapshot.current = false; setGainDragging(false); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }
   const seek = (at: number) => transport.seek(at);
   function point(event: React.PointerEvent<HTMLElement>) { const rect = event.currentTarget.getBoundingClientRect(); return pointerTime(event.clientX, rect.left, rect.width, duration); }
   function seekPointer(event: React.PointerEvent<HTMLElement>, stemId?: string) {
@@ -494,7 +567,7 @@ export function StemTimeline({ backdrop, pending, renameChannel, deleteChannels,
     const at = point(event); const selecting = event.shiftKey || brushRef.current.brushMode;
     gesture.current = { kind: selecting ? 'select' : 'seek', anchor: at };
     if (selecting) setSelectionStem(stemId ?? null);
-    if (!selecting) { transport.clearSelection(); setSelectionStem(null); setDragRange(false); if (!event.ctrlKey && !event.metaKey && !event.altKey) setPicked(new Set()); seek(at); return; }
+    if (!selecting) { transport.clearSelection(); setSelectionStem(null); setDragRange(false); if (!event.ctrlKey && !event.metaKey && !event.altKey && (!stemId || !pickedRef.current.picked.has(stemId))) setPicked(new Set()); seek(at); return; }
     // Choosing a range while playing leaves the video and audio alone: seeking on every move would restart every channel.
     if (!transport.snapshot().playing) { transport.setSelection(at, at); transport.scrub(at); }
     paintDrag(at, at); setDragRange(true);
@@ -533,10 +606,12 @@ export function StemTimeline({ backdrop, pending, renameChannel, deleteChannels,
   function panEnd(event: React.PointerEvent<HTMLDivElement>) { if (!pan.current) return; event.preventDefault(); event.stopPropagation(); pan.current = null; setPanning(false); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }
   function lockLoop() { transport.setLoopLocked(!loopLocked); if (!loopLocked && !playing) void transport.play(); }
   // Every channel muted is easy to miss (the rows just look dim and nothing plays), so it is called out with a one-click way back.
-  const allMuted = stems.length > 0 && stems.every(stem => mix[stem.id]?.mute) && !Object.values(mix).some(entry => entry.solo);
-  function unmuteAll() { remember(); setMix(values => Object.fromEntries(Object.entries(values).map(([id, entry]) => { const { restoreMute, ...rest } = entry; return [id, { ...rest, mute: false, solo: false }]; }))); }
+  const allMuted = stems.length > 0 && stems.every(stem => resolvedMix[stem.id]?.mute);
+  function unmuteAll() { remember(); setMix(values => Object.fromEntries(Object.entries(values).map(([id, entry]) => { const { restoreMute, ...rest } = entry; return [id, { ...rest, mute: false, solo: false }]; }))); setGroupMix(values => Object.fromEntries(Object.entries(values).map(([id, entry]) => [id, { ...entry, mute: false, solo: false }]))); }
   function muteChannel(id: string) { remember(); setMix(values => toggleMute(values, id)); }
-  function soloChannel(event: React.MouseEvent, id: string) { remember(); const additive = event.ctrlKey || event.metaKey; setMix(values => toggleSolo(values, id, additive)); }
+  function soloChannel(event: React.MouseEvent, id: string) { remember(); const additive = event.ctrlKey || event.metaKey; setGroupMix(values => clearGroupSolos(values)); setMix(values => toggleSolo(values, id, additive)); }
+  function soloGroup(event: React.MouseEvent, id: string) { remember(); setMix(values => clearChannelSolos(values)); setGroupMix(values => toggleGroupSolo(values, id, event.ctrlKey || event.metaKey)); }
+  function muteGroup(id: string) { remember(); setGroupMix(values => { const entry = values[id] || { mute: false, solo: false, level: 1, pan: 0 }; return { ...values, [id]: { ...entry, mute: !entry.mute } }; }); }
   function context(event: React.MouseEvent<HTMLElement>, stem: Stem) { event.preventDefault(); setPicked(previous => previous.has(stem.id) ? previous : new Set([stem.id])); const lane = event.currentTarget.closest('.timeline-track')?.querySelector('.waveform-lane'); const rect = lane?.getBoundingClientRect(); const at = rect && event.currentTarget.classList.contains('waveform-lane') ? pointerTime(event.clientX, rect.left, rect.width, duration) : transport.snapshot().position; setMenu({ stem, at, x: Math.max(4, Math.min(event.clientX, window.innerWidth - 235)), y: Math.max(4, Math.min(event.clientY, window.innerHeight - 265)) }); }
   const popupZoom = pageZoom();
   const rows = arrangeRows(stems, groups, collapsed).map(row => ({ ...row, track: row.stem ? tracks.find(track => track.stem.id === row.stem.id) : undefined })).filter(row => !!row.group || !!row.track);
@@ -580,7 +655,7 @@ export function StemTimeline({ backdrop, pending, renameChannel, deleteChannels,
   // The range the right-click Extract items use: the one drawn on this channel (or on the ruler), otherwise the whole channel.
   const menuRange = menu && selection && showRange(menu.stem.id) ? selection : null;
   const ticks = Array.from({ length: 11 }, (_, i) => duration * i / 10);
-  return <section ref={section} style={{ '--wave-height': waveHeight, '--row-height': `${rowHeight}px` } as React.CSSProperties} className={`panel multitrack ${panning ? 'is-panning' : ''} ${brushMode ? 'is-brush' : ''} ${shiftHeld ? 'is-shift' : ''} ${backdrop?.on ? 'is-backdrop' : ''}`} aria-label="Stem timeline">
+  return <section ref={section} style={{ '--wave-height': waveHeight, '--row-height': `${rowHeight}px`, '--ghost-shade': backdrop?.on ? backdrop.opacity * MAX_GHOST_SHADE : 0 } as React.CSSProperties} className={`panel multitrack ${panning ? 'is-panning' : ''} ${brushMode ? 'is-brush' : ''} ${shiftHeld ? 'is-shift' : ''} ${backdrop?.on ? 'is-backdrop' : ''}`} aria-label="Stem timeline">
     <div ref={rangeCursor} className="range-cursor" aria-hidden="true"><svg viewBox="0 0 30 20" width="30" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><g className="rc-l"><path d="M6 3v14M6 3h4M6 17h4"/></g><g className="rc-r"><path d="M24 3v14M24 3h-4M24 17h-4"/></g><g className="rc-m"><path d="M10.5 10h9M12.5 8l-2 2 2 2M17.5 8l2 2-2 2" strokeWidth="1.6"/></g></svg></div>
     {!expanded && <div className="timeline-resize-handle" role="separator" aria-orientation="horizontal" aria-label="Resize timeline" aria-valuemin={Math.round(resizeBounds.min)} aria-valuemax={Math.round(resizeBounds.max)} aria-valuenow={Math.round(workspaceHeight)} tabIndex={0} title="Drag to resize. Double-click to reset."
       onPointerDown={event => { if (event.button !== 0) return; event.preventDefault(); resizeY.current = event.clientY; event.currentTarget.setPointerCapture(event.pointerId); }}
@@ -599,15 +674,15 @@ export function StemTimeline({ backdrop, pending, renameChannel, deleteChannels,
           {!takes.length && <span className="take-empty">Results appear here as you run models</span>}
         </div>
       </div>
-      <div className="toolbar-bank view-bank">{externalPreview && <button className="icon-button is-active" aria-label="Bring the preview back" data-tip={'Preview is on another display\nClick to bring it back here.'} onClick={bringPreviewBack}><Monitor size={14}/></button>}{backdrop && <button className={`icon-button ${backdrop.on ? 'is-active' : ''}`} aria-label="Preview behind the timeline" aria-pressed={backdrop.on} data-tip={backdrop.on ? 'Preview behind the timeline\nClick to bring the preview back to its small window. Hold Ctrl and turn the waveform knob to fade the video.' : 'Preview behind the timeline\nFits the video behind the whole timeline, faded. Hold Ctrl and turn the waveform knob to set its opacity.'} onClick={backdrop.toggle}><Ghost size={15}/></button>}<button className="icon-button timeline-expand" aria-label={expanded ? 'Restore workspace layout' : 'Expand timeline'} aria-pressed={expanded} data-tip={expanded ? 'Restore layout\nTab' : 'Arrange view\nTab'} onClick={toggleExpanded}>{expanded ? <Minimize2 size={15}/> : <Maximize2 size={15}/>}</button></div>
+      <div className="toolbar-bank view-bank">{externalPreview && <button className="icon-button is-active" aria-label="Bring the preview back" data-tip={'Preview is on another display\nClick to bring it back here.'} onClick={bringPreviewBack}><Monitor size={14}/></button>}{backdrop && <button className={`icon-button ${backdrop.on ? 'is-active' : ''}`} aria-label="Preview behind the timeline" aria-pressed={backdrop.on} data-tip={backdrop.on ? 'Preview behind the timeline\nClick to bring the preview back to its small window. Hold Ctrl and turn the waveform knob to fade the video.' : 'Preview behind the timeline\nFits the video behind the whole timeline, faded. Hold Ctrl and turn the waveform knob to set its opacity.'} onClick={backdrop.toggle}><Ghost size={15}/></button>}<MasterFader value={masterLevel} onBegin={remember} onPreview={level => { transport.setMasterLevel(level); transport.setMix(resolveMix(mixRef.current, stems, groupsRef.current, groupMixRef.current, level)); }} onChange={setMasterLevel}/><button className="icon-button timeline-expand" aria-label={expanded ? 'Restore workspace layout' : 'Expand timeline'} aria-pressed={expanded} data-tip={expanded ? 'Restore layout\nTab' : 'Arrange view\nTab'} onClick={toggleExpanded}>{expanded ? <Minimize2 size={15}/> : <Maximize2 size={15}/>}</button></div>
       <div className="toolbar-bank brush-bank"><button className={`icon-button ${brushMode ? 'is-active' : ''}`} disabled={!brushAvailable} aria-pressed={brushMode} aria-label="Brush" data-tip={brushAvailable ? 'Brush (B)\nDrag over a region, then describe the sound to paint into a new channel. Hold Alt and click to brush the whole timeline. B toggles, Esc leaves.' : 'Brush\nOpen a source and connect to ComfyUI first.'} onClick={() => setBrushMode(value => !value)}><Paintbrush size={14}/></button></div>
       {picked.size > 0 && <div className="toolbar-bank pick-bank"><button className="icon-button selection-trash" aria-label={`Delete ${picked.size} selected channels`} data-tip={`Delete ${picked.size} selected channel${picked.size === 1 ? '' : 's'}\nDelete key. The audio stays on disk.`} onClick={event => { const box = event.currentTarget.getBoundingClientRect(); askDelete([...picked], box.left - 100, box.bottom + 6); }}><Trash2 size={14}/><span className="selection-count-badge" aria-hidden="true">{picked.size}</span></button></div>}
       <div className="toolbar-bank meter-bank"><button className={`icon-button ${metering ? 'is-active' : ''}`} aria-pressed={metering} aria-label="Channel level meters" data-tip={'Level meters\nShow a thin level bar on each channel while playing. Turn off if playback stutters.'} onClick={() => setMetering(value => !value)}><Activity size={14}/></button></div>
       {allMuted && <div className="toolbar-bank mute-warning-bank"><button className="icon-button all-muted" aria-label="Unmute all channels" onClick={unmuteAll} data-tip={'All channels are muted\nClick to unmute all channels.'}><VolumeX size={14}/></button></div>}
       <div className="toolbar-bank history-bank"><button className="icon-button" disabled={!historyState.undo} aria-label="Undo" data-tip={'Undo\nCtrl+Z'} onClick={() => travel('undo')}><Undo2 size={14}/></button><button className="icon-button" disabled={!historyState.redo} aria-label="Redo" data-tip={'Redo\nCtrl+Shift+Z or Ctrl+Y'} onClick={() => travel('redo')}><Redo2 size={14}/></button></div>
       <div className="toolbar-bank range-bank">{selection ? <><output>{clock(selection.start)} → {clock(selection.end)}</output><button className={`icon-button loop-lock ${loopLocked ? 'is-active' : ''}`} aria-label="Loop-lock selection" aria-pressed={loopLocked} data-tip={loopLocked ? 'Unlock loop' : 'Loop selected range'} onClick={lockLoop}><Repeat2 size={14}/>{loopLocked && <LockKeyhole size={9}/>}</button><button className="icon-button" aria-label="Clear selection" data-tip="Clear selection" onClick={() => transport.clearSelection()}><X size={12}/></button></> : <span className="range-hint" data-tip={'Select a range\nShift + drag on the timeline to select and loop a range.'}><Repeat2 size={13}/></span>}</div>
-      <div className="toolbar-bank zoom-bank"><WaveformKnob value={waveHeight} onChange={value => { endWave(); setWaveHeight(value); }} onPreview={previewWave} rowValue={knobFromRow(rowHeight)} onRowChange={value => { setRowHeight(rowFromKnob(value)); setRowHeights({}); }} onRowPreview={value => section.current?.style.setProperty("--row-height", `${rowFromKnob(value)}px`)} video={backdrop?.on ? { value: backdrop.opacity, onChange: backdrop.change, onPreview: backdrop.preview } : undefined} onSizing={active => { section.current?.classList.toggle('is-sizing', active); if (active) section.current?.querySelectorAll<HTMLElement>('.timeline-track').forEach(el => el.style.removeProperty('--row')); }}/><span className="tool-divider"/><button className="icon-button" disabled={zoom <= 1} onClick={() => setZoom(value => Math.max(1, value / 2))} aria-label="Zoom out" data-tip="Zoom out"><ZoomOut size={15}/></button><output>{zoom}×</output><button className="icon-button" disabled={zoom >= 8} onClick={() => setZoom(value => Math.min(8, value * 2))} aria-label="Zoom in" data-tip="Zoom in"><ZoomIn size={15}/></button></div>
-      <div className="toolbar-bank export-bank"><button disabled={exporting || !stems.length || !canExportVideo} onClick={() => exportVideo(mix)} data-tip={canExportVideo ? 'Export video with the current mix' : 'Video export needs a video source'}><Film size={14}/><span>Video</span></button><button disabled={exporting || !tracks.length} onClick={() => setMixOpen(true)} data-tip={'Export mix\nRender the current mix to WAV or FLAC.'}><Layers size={14}/><span>Mix</span></button><button disabled={exporting || !stems.length} onClick={() => save()} data-tip="Download all channels"><ArrowDownToLine size={14}/><span>Stems</span></button></div>
+      <div className="toolbar-bank zoom-bank"><WaveformKnob value={waveHeight} onChange={value => { endWave(); setWaveHeight(value); }} onPreview={previewWave} rowValue={knobFromRow(rowHeight)} onRowChange={value => { setRowHeight(rowFromKnob(value)); setRowHeights({}); }} onRowPreview={value => section.current?.style.setProperty("--row-height", `${rowFromKnob(value)}px`)} video={backdrop?.on ? { value: backdrop.opacity, onChange: backdrop.change, onPreview: value => { backdrop.preview(value); section.current?.style.setProperty("--ghost-shade", String(value * MAX_GHOST_SHADE)); } } : undefined} onSizing={active => { section.current?.classList.toggle('is-sizing', active); if (active) section.current?.querySelectorAll<HTMLElement>('.timeline-track').forEach(el => el.style.removeProperty('--row')); }}/><span className="tool-divider"/><button className="icon-button" disabled={zoom <= 1} onClick={() => setZoom(value => Math.max(1, value / 2))} aria-label="Zoom out" data-tip="Zoom out"><ZoomOut size={15}/></button><output>{Number(zoom.toFixed(2))}×</output><button className="icon-button" disabled={zoom >= 8} onClick={() => setZoom(value => Math.min(8, value * 2))} aria-label="Zoom in" data-tip="Zoom in"><ZoomIn size={15}/></button></div>
+      <div className="toolbar-bank export-bank"><button disabled={exporting || !stems.length || !canExportVideo} onClick={() => exportVideo(resolvedMix)} data-tip={canExportVideo ? 'Export video with the current mix' : 'Video export needs a video source'}><Film size={14}/><span>Video</span></button><button disabled={exporting || !tracks.length} onClick={() => setMixOpen(true)} data-tip={'Export mix\nRender the current mix to WAV or FLAC.'}><Layers size={14}/><span>Mix</span></button><button disabled={exporting || !stems.length} onClick={() => save()} data-tip="Download all channels"><ArrowDownToLine size={14}/><span>Stems</span></button></div>
     </div>
     <div className="timeline-status"><span>CHANNELS / {stems.length}</span>{loading && <span role="status">Reading waveforms…</span>}</div>
     {stems.some(stem => stem.missing) && <p className="helper" role="status">Missing channels: {stems.filter(stem => stem.missing).map(stem => stem.label).join(", ")}. Project references are retained.</p>}{error && <p className="error-banner" role="alert">{error}</p>}
@@ -615,18 +690,18 @@ export function StemTimeline({ backdrop, pending, renameChannel, deleteChannels,
     <TimelineScrub transport={transport} duration={duration}/>
     <div ref={scroll} className="timeline-scroll" onPointerDown={event => { const target = event.target as HTMLElement; if (event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || brushRef.current.brushMode) return; if (target !== event.currentTarget && !target.classList.contains('timeline-grid') && !target.classList.contains('timeline-loading')) return; transport.clearSelection(); setSelectionStem(null); setDragRange(false); setPicked(new Set()); setPickedClip(null); }} onScroll={event => { setMenu(null); viewRef.current = { ...viewRef.current, scrollLeft: event.currentTarget.scrollLeft, scrollTop: event.currentTarget.scrollTop }; onViewChange(viewRef.current); }} onPointerDownCapture={panStart} onPointerMoveCapture={panMove} onPointerUpCapture={panEnd} onPointerCancelCapture={panEnd} onLostPointerCapture={event => { if (event.target === scroll.current) { pan.current = null; setPanning(false); } }} onAuxClick={event => { if (event.button === 1) event.preventDefault(); }}><div className="timeline-grid" style={{ width: `${zoom * 100}%`, minWidth: '100%' }}>
       <div className="track-ruler-label">CHANNEL / MIX</div><div className="track-ruler" onPointerDown={seekPointer} onPointerMove={dragSeek} onPointerUp={endSeek} onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture}>{!brushMode && (selection || dragRange) && <div className="timeline-selection" style={dragRange ? dragStyle : rangeStyle}/>} {ticks.map((value, index) => <span key={index} style={{ left: `${index * 10}%` }}>{clock(value)}</span>)}</div>
-      {rows.map((row, index) => { if (row.group) { const group = row.group; return <div className={`timeline-track group-row track-color-${row.color}`} key={`group-${group.id}`} style={{ '--row': '30px', ...(row.hex ? { '--track': row.hex } : {}) } as React.CSSProperties}>
-        <div className="track-controls group-head" onContextMenu={event => groupContext(event, group)} onDoubleClick={() => setGroupAsk({ id: group.id, name: group.name, color: group.color ?? null })}><button className="group-fold" aria-label={`${collapsed.has(group.id) ? 'Expand' : 'Collapse'} ${group.name}`} aria-expanded={!collapsed.has(group.id)} onClick={() => setCollapsed(previous => { const next = new Set(previous); next.has(group.id) ? next.delete(group.id) : next.add(group.id); return next; })}>{collapsed.has(group.id) ? <ChevronRight size={12}/> : <ChevronDown size={12}/>}</button><Folder className="group-icon" size={12}/><strong title={group.name}>{group.name}</strong><small>{row.count}</small></div>
+      {rows.map((row, index) => { if (row.group) { const group = row.group, state = groupMix[group.id] || { mute: false, solo: false, level: 1, pan: 0 }; return <div className={`timeline-track group-row track-color-${row.color} ${state.mute ? 'is-muted' : ''}`} key={`group-${group.id}`} style={{ ...(row.hex ? { '--track': row.hex } : {}) } as React.CSSProperties}>
+        <div className="track-controls group-head" onContextMenu={event => groupContext(event, group)}><div className="track-head"><div className="track-name"><button className="group-fold" aria-label={`${collapsed.has(group.id) ? 'Expand' : 'Collapse'} ${group.name}`} aria-expanded={!collapsed.has(group.id)} onClick={() => setCollapsed(previous => { const next = new Set(previous); next.has(group.id) ? next.delete(group.id) : next.add(group.id); return next; })}>{collapsed.has(group.id) ? <ChevronRight size={12}/> : <ChevronDown size={12}/>}</button><Folder className="group-icon" size={12}/><strong title={group.name} onDoubleClick={() => setGroupAsk({ id: group.id, name: group.name, color: group.color ?? null })}>{group.name}</strong><small>{row.count}</small></div><div className="track-mix"><button className={state.mute ? 'is-active' : ''} aria-pressed={state.mute} onClick={() => muteGroup(group.id)} aria-label={`Mute group ${group.name}`} data-tip="Mute group">M</button><button className={state.solo ? 'is-active' : ''} aria-pressed={state.solo} onClick={event => soloGroup(event, group.id)} aria-label={`Solo group ${group.name}`} data-tip={'Solo group\nHold Ctrl to solo multiple groups.'}>S</button><LevelKnob value={state.level} label={`${group.name} group level`} onBegin={remember} onPreview={level => transport.setMix(resolveMix(mixRef.current, stems, groupsRef.current, { ...groupMixRef.current, [group.id]: { ...groupMixRef.current[group.id], level } }, masterRef.current))} onChange={level => setGroupMix(values => ({ ...values, [group.id]: { ...state, ...values[group.id], level } }))} pan={{ value: state.pan || 0, onPreview: pan => transport.setMix(resolveMix(mixRef.current, stems, groupsRef.current, { ...groupMixRef.current, [group.id]: { ...groupMixRef.current[group.id], pan } }, masterRef.current)), onChange: pan => setGroupMix(values => ({ ...values, [group.id]: { ...state, ...values[group.id], pan } })) }}/></div></div></div>
         <div className="waveform-lane group-lane" onContextMenu={event => groupContext(event, group)} onPointerDown={seekPointer} onPointerMove={dragSeek} onPointerUp={endSeek} onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture}/>
-      </div>; } const stem = row.stem!, track = row.track, depth = row.depth, color = row.color; const { peaks: data, path } = track!; const hasChildren = stems.some(child => child.parentId === stem.id); return <div className={`timeline-track track-color-${color} ${depth ? 'is-child' : ''} ${mix[stem.id]?.mute ? 'is-muted' : ''} ${freshIds?.has(stem.id) ? 'is-entering' : ''}`} key={stem.id} style={{ ...(channelColors[stem.id] || row.hex ? { '--track': channelColors[stem.id] || row.hex } : {}), ...(rowHeights[stem.id] ? { '--row': `${rowHeights[stem.id]}px` } : {}), ...(freshIds?.has(stem.id) ? { '--enter-delay': `${Math.min(index, 14) * 38}ms` } : {}) } as React.CSSProperties}>
+      </div>; } const stem = row.stem!, track = row.track, depth = row.depth, color = row.color; const { peaks: data, path } = track!; const hasChildren = stems.some(child => child.parentId === stem.id); return <div className={`timeline-track track-color-${color} ${depth ? 'is-child' : ''} ${resolvedMix[stem.id]?.mute ? 'is-muted' : ''} ${freshIds?.has(stem.id) ? 'is-entering' : ''}`} key={stem.id} style={{ ...(channelColors[stem.id] || row.hex ? { '--track': channelColors[stem.id] || row.hex } : {}), ...(rowHeights[stem.id] ? { '--row': `${rowHeights[stem.id]}px` } : {}), ...(freshIds?.has(stem.id) ? { '--enter-delay': `${Math.min(index, 14) * 38}ms` } : {}) } as React.CSSProperties}>
         <div className={`track-controls ${picked.has(stem.id) ? 'is-picked' : ''}`} style={{ paddingLeft: 10 + Math.min(depth, 4) * 12 }} onPointerDown={event => pick(event, stem.id)} onContextMenu={event => context(event, stem)}><div className="row-grip" role="separator" aria-orientation="horizontal" aria-label={`Resize ${stem.label}`} data-tip={'Channel height\nDrag to size this channel. Double-click to match the others.'}
           onPointerDown={event => { if (event.button !== 0) return; event.preventDefault(); event.stopPropagation(); const track = event.currentTarget.closest('.timeline-track') as HTMLElement, lane = track.querySelector('.waveform-lane') as HTMLElement; rowGrip.current = { y: event.clientY, height: lane.getBoundingClientRect().height, id: stem.id, track }; section.current?.classList.add('is-sizing'); event.currentTarget.setPointerCapture(event.pointerId); }}
           onPointerMove={event => { const grip = rowGrip.current; if (grip) grip.track.style.setProperty('--row', `${clampRow(grip.height + event.clientY - grip.y)}px`); }}
           onPointerUp={event => { const grip = rowGrip.current; rowGrip.current = null; section.current?.classList.remove('is-sizing'); if (!grip) return; if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); setRowHeights(previous => ({ ...previous, [grip.id]: clampRow(grip.height + event.clientY - grip.y) })); }}
           onPointerCancel={() => { rowGrip.current = null; section.current?.classList.remove('is-sizing'); }}
-          onDoubleClick={event => { event.stopPropagation(); (event.currentTarget.closest('.timeline-track') as HTMLElement).style.removeProperty('--row'); setRowHeights(previous => { const next = { ...previous }; delete next[stem.id]; return next; }); }}/><div className="track-head"><div className="track-name">{hasChildren && <button className="group-fold" aria-label={`${collapsed.has(stem.id) ? 'Expand' : 'Collapse'} ${stem.label} details`} aria-expanded={!collapsed.has(stem.id)} onClick={() => setCollapsed(previous => { const next = new Set(previous); next.has(stem.id) ? next.delete(stem.id) : next.add(stem.id); return next; })}>{collapsed.has(stem.id) ? <ChevronRight size={12}/> : <ChevronDown size={12}/>}</button>}<span className="track-number">{String(numbers.get(stem.id) ?? index + 1).padStart(2, '0')}</span><>{stem.kind === 'brush' && <Paintbrush className="track-kind" size={11} data-tip={'Painted with the brush'}/>}<strong title={stem.label} onDoubleClick={event => { event.stopPropagation(); startRename.current(stem.id); }}>{stem.label}</strong></><button className="icon-button" disabled={exporting} onClick={() => save(stem.id)} aria-label={`Download ${stem.label}`}><ArrowDownToLine size={14}/></button></div><div className="track-mix"><button className={mix[stem.id]?.mute ? 'is-active' : ''} aria-pressed={!!mix[stem.id]?.mute} onClick={() => muteChannel(stem.id)} aria-label={`Mute ${stem.label}`} data-tip="Mute">M</button><button className={mix[stem.id]?.solo ? 'is-active' : ''} aria-pressed={!!mix[stem.id]?.solo} onClick={event => soloChannel(event, stem.id)} aria-label={`Solo ${stem.label}`} data-tip={'Solo\nMutes every other channel. Hold Ctrl to solo several.'}>S</button><LevelKnob value={mix[stem.id]?.level ?? 1} label={`${stem.label} level`} onBegin={remember} onPreview={level => transport.setMix({ ...mixRef.current, [stem.id]: { ...mixRef.current[stem.id], level } })} onChange={level => setMix(values => ({ ...values, [stem.id]: { ...values[stem.id], level } }))} pan={{ value: mix[stem.id]?.pan ?? 0, onPreview: pan => transport.setMix({ ...mixRef.current, [stem.id]: { ...mixRef.current[stem.id], pan } }), onChange: pan => setMix(values => ({ ...values, [stem.id]: { ...values[stem.id], pan } })) }}/><small>{track!.channels === 1 ? 'MONO' : `${track!.channels}CH`} · {(track!.rate / 1000).toFixed(1)}k</small><em className="meter-db" data-db={stem.id} aria-hidden="true"/></div></div><div className="channel-meter" data-meter={stem.id} aria-hidden="true"><i/></div></div>
+          onDoubleClick={event => { event.stopPropagation(); (event.currentTarget.closest('.timeline-track') as HTMLElement).style.removeProperty('--row'); setRowHeights(previous => { const next = { ...previous }; delete next[stem.id]; return next; }); }}/><div className="track-head"><div className="track-name">{hasChildren && <button className="group-fold" aria-label={`${collapsed.has(stem.id) ? 'Expand' : 'Collapse'} ${stem.label} details`} aria-expanded={!collapsed.has(stem.id)} onClick={() => setCollapsed(previous => { const next = new Set(previous); next.has(stem.id) ? next.delete(stem.id) : next.add(stem.id); return next; })}>{collapsed.has(stem.id) ? <ChevronRight size={12}/> : <ChevronDown size={12}/>}</button>}<span className="track-number">{String(numbers.get(stem.id) ?? index + 1).padStart(2, '0')}</span><>{stem.kind === 'brush' && <Paintbrush className="track-kind" size={11} data-tip={'Painted with the brush'}/>}<strong title={stem.label} onDoubleClick={event => { event.stopPropagation(); startRename.current(stem.id); }}>{stem.label}</strong></><button className="icon-button" disabled={exporting} onClick={() => save(stem.id)} aria-label={`Download ${stem.label}`}><ArrowDownToLine size={14}/></button></div><div className="track-mix"><button className={mix[stem.id]?.mute ? 'is-active' : ''} aria-pressed={!!mix[stem.id]?.mute} onClick={() => muteChannel(stem.id)} aria-label={`Mute ${stem.label}`} data-tip="Mute">M</button><button className={mix[stem.id]?.solo ? 'is-active' : ''} aria-pressed={!!mix[stem.id]?.solo} onClick={event => soloChannel(event, stem.id)} aria-label={`Solo ${stem.label}`} data-tip={'Solo\nMutes every other channel. Hold Ctrl to solo several.'}>S</button><LevelKnob value={mix[stem.id]?.level ?? 1} label={`${stem.label} level`} onBegin={remember} onPreview={level => transport.setMix(resolveMix({ ...mixRef.current, [stem.id]: { ...mixRef.current[stem.id], level } }, stems, groupsRef.current, groupMixRef.current, masterRef.current))} onChange={level => setMix(values => ({ ...values, [stem.id]: { ...values[stem.id], level } }))} pan={{ value: mix[stem.id]?.pan ?? 0, onPreview: pan => transport.setMix(resolveMix({ ...mixRef.current, [stem.id]: { ...mixRef.current[stem.id], pan } }, stems, groupsRef.current, groupMixRef.current, masterRef.current)), onChange: pan => setMix(values => ({ ...values, [stem.id]: { ...values[stem.id], pan } })) }}/><small>{track!.channels === 1 ? 'MONO' : `${track!.channels}CH`} · {(track!.rate / 1000).toFixed(1)}k</small><em className="meter-db" data-db={stem.id} aria-hidden="true"/></div></div><div className="channel-meter" data-meter={stem.id} aria-hidden="true"><i/></div></div>
         <div className={`waveform-lane ${picked.has(stem.id) ? 'is-picked' : ''}`} onPointerEnter={() => { hoverStem.current = stem.id; }} onContextMenu={event => context(event, stem)} onPointerDown={event => seekPointer(event, stem.id)} onPointerMove={event => { dragSeek(event); const at=point(event); event.currentTarget.classList.toggle('over-selected',!!selection && at>=selection.start && at<=selection.end); }} onPointerLeave={event => event.currentTarget.classList.remove('over-selected')} onPointerUp={endSeek} onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture}>
-          {channelEdit(edits[stem.id], duration).clips.map(clip => <div key={clip.id} className={`waveform-clip editable-clip ${pickedClip?.id === clip.id && pickedClip.stem === stem.id ? 'is-clip-picked' : ''}`} style={{ left: `${placedStart(clip) / duration * 100}%`, width: `${(clip.end - clip.start) / duration * 100}%` }}><div className="clip-grip" role="button" aria-label={`Move ${stem.label}`} data-tip={'Move clip\nDrag sideways to place it elsewhere in this channel. Hold Alt while dragging to copy it instead.'} onPointerDown={event => editStart(event, stem, 'move', clip.id)} onPointerMove={editMove} onPointerUp={editEnd} onPointerCancel={editEnd} onLostPointerCapture={editEnd}><span>{stem.label} · FLAC</span></div><ClipWave label={stem.label} data={data} peak={track!.peak} path={path} duration={track!.duration} clip={clip} gains={edits[stem.id]?.gains ?? NO_GAINS}/>{(['start','end'] as const).map(edge => <div key={edge} className={`clip-edge clip-edge-${edge}`} role="separator" aria-label={`Trim ${stem.label} ${edge}`} onPointerDown={event => editStart(event,stem,edge,clip.id)} onPointerMove={editMove} onPointerUp={editEnd} onPointerCancel={editEnd} onLostPointerCapture={editEnd}/>)}</div>)}
+          {channelEdit(edits[stem.id], duration).clips.map(clip => <div key={clip.id} className={`waveform-clip editable-clip ${pickedClip?.id === clip.id && pickedClip.stem === stem.id ? 'is-clip-picked' : ''}`} style={{ left: `${placedStart(clip) / duration * 100}%`, width: `${(clip.end - clip.start) / duration * 100}%` }}><div className="clip-grip" role="button" aria-label={`Move ${stem.label}`} data-tip={'Move clip\nDrag sideways to place it elsewhere in this channel. Hold Alt while dragging to copy it instead.'} onPointerDown={event => editStart(event, stem, 'move', clip.id)} onPointerMove={editMove} onPointerUp={editEnd} onPointerCancel={editEnd} onLostPointerCapture={editEnd}><span>{stem.label} · FLAC</span></div><ClipWave label={stem.label} data={data} peak={track!.peak} path={path} duration={track!.duration} clip={clip} gains={edits[stem.id]?.gains ?? NO_GAINS} shaded={!!backdrop?.on}/>{(['start','end'] as const).map(edge => <div key={edge} className={`clip-edge clip-edge-${edge}`} role="separator" aria-label={`Trim ${stem.label} ${edge}`} onPointerDown={event => editStart(event,stem,edge,clip.id)} onPointerMove={editMove} onPointerUp={editEnd} onPointerCancel={editEnd} onLostPointerCapture={editEnd}/>)}</div>)}
           {!brushMode && dragRange && showRange(stem.id) && <div className="timeline-selection" style={dragStyle}/>}{!brushMode && selection && !dragRange && showRange(stem.id) && <><div className="timeline-selection" style={rangeStyle}/><div className={`range-gain ${gainDragging ? 'is-dragging' : ''}`} style={{ ...rangeStyle, top: `${Math.max(14, Math.min(85, 50 - gainAt(edits[stem.id],(selection.start+selection.end)/2))) }%` }} title="Drag vertically to adjust selected range gain. Double-click to reset." onPointerDown={event => editStart(event,stem,'gain')} onPointerMove={editMove} onPointerUp={editEnd} onPointerCancel={editEnd} onLostPointerCapture={editEnd} onDoubleClick={event => { event.stopPropagation(); remember(); setEdits(previous => ({ ...previous, [stem.id]: gainEdit(previous[stem.id],selection.start,selection.end,0,duration) })); }}><span>{gainAt(edits[stem.id],(selection.start+selection.end)/2).toFixed(1)} dB</span></div></>}
         </div>
       </div>; })}
@@ -655,7 +730,7 @@ export function StemTimeline({ backdrop, pending, renameChannel, deleteChannels,
         <footer><span className="subtle"/><button className="secondary-button" onClick={() => setGroupAsk(null)}>Cancel</button><button className="primary-button" disabled={!groupAsk.name.trim()} onClick={commitGroup}>{groupAsk.id || groupAsk.stem ? 'Save' : 'Create group'}</button></footer>
       </section>
     </div>}
-    {mixOpen && <MixExportModal items={tracks.filter(track => track.buffer).map(track => ({ id: track.stem.id, label: track.stem.label, buffer: track.buffer! }))} mix={mix} edits={edits} duration={duration} name={sourceName} close={() => setMixOpen(false)} exportFile={exportMixFile}/>}
+    {mixOpen && <MixExportModal items={tracks.filter(track => track.buffer).map(track => ({ id: track.stem.id, label: track.stem.label, buffer: track.buffer! }))} mix={resolvedMix} edits={edits} duration={duration} name={sourceName} close={() => setMixOpen(false)} exportFile={exportMixFile}/>}
     {takeMenu && <div className="timeline-context-menu take-menu" role="menu" aria-label="Take actions" style={{ left: takeMenu.x / popupZoom, top: takeMenu.y / popupZoom }}><button role="menuitem" onClick={() => { closeTake(takeMenu.id); setTakeMenu(null); }}><X size={14}/> Close take</button><button role="menuitem" disabled={takes.length < 2} onClick={() => { closeTake(takeMenu.id, true); setTakeMenu(null); }}>Close other takes</button></div>}
     {deleteAsk && <div className="timeline-context-menu delete-confirm" role="alertdialog" aria-label="Delete channels" style={{ left: deleteAsk.x / popupZoom, top: deleteAsk.y / popupZoom }}>{(() => { const all = deleteFamily(deleteAsk.ids), extra = all.length - deleteAsk.ids.length, first = stems.find(stem => stem.id === deleteAsk.ids[0]); return <><small>{deleteAsk.ids.length === 1 ? `Delete "${first?.label}"` : `Delete ${deleteAsk.ids.length} channels`}{extra > 0 ? ` and ${extra} detail channel${extra > 1 ? 's' : ''}` : ''}?</small><p>The audio stays on disk. {all.length > 1 ? 'These channels leave' : 'The channel leaves'} this take. Use Ctrl+Z to restore them.</p><div><button className="secondary-button" onClick={() => setDeleteAsk(null)}>Cancel</button><button className="primary-button" onClick={() => { remember(); deleteChannels(all); setPicked(new Set()); setDeleteAsk(null); }}>Delete</button></div></>; })()}</div>}
   </section>;

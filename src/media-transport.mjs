@@ -7,7 +7,7 @@ export class MediaTransport {
   constructor(options = {}) {
     this.requestFrame = options.requestFrame || (callback => requestAnimationFrame(callback));
     this.cancelFrame = options.cancelFrame || (id => cancelAnimationFrame(id));
-    this.video = null; this.context = null; this.tracks = []; this.mix = {};
+    this.video = null; this.context = null; this.tracks = []; this.mix = {}; this.masterLevel = 1;
     this.sources = []; this.gains = new Map(); this.routes = new Map(); this.meters = new Map(); this.metering = false; this.listeners = new Set(); this.events = [];
     this.frame = null; this.generation = 0; this.buffering = false; this.mode = 'original'; this.error = '';
     this.anchor = null; this.scrubTarget = null; this.playPending = false; this.selection = null; this.loopLocked = false; this.wantsPlayback = false;
@@ -36,7 +36,7 @@ export class MediaTransport {
       listen('waiting', () => { this.buffering = true; this.stopAudio(); this.emit(); });
       listen('ratechange', () => { if (!video.paused) this.alignAudio(); this.emit(); });
       listen('error', () => { this.scrubTarget = null; this.pause(); this.error = 'Video playback failed.'; this.emit(); });
-      video.muted = this.mode === 'stems';
+      video.muted = this.mode === 'stems'; video.volume = this.masterLevel;
     }
     this.emit();
   }
@@ -77,6 +77,10 @@ export class MediaTransport {
       gain.gain.setTargetAtTime(state && !state.mute && (!anySolo || state.solo) ? state.level : 0, this.context.currentTime, 0.012);
       this.wire(id, gain, state?.pan || 0);
     }
+  }
+  setMasterLevel(level) {
+    this.masterLevel = Math.max(0, Math.min(1, Number.isFinite(level) ? level : 1));
+    if (this.video) this.video.volume = this.masterLevel;
   }
   // Left/right balance of a channel: the left side is turned down when panning right and the right side when panning left, so the
   // centre is exactly what a channel sounded like before panning existed. A centred channel goes straight to the output.

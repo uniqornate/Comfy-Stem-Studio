@@ -11,7 +11,7 @@ export type DetailRequest = { stem: Stem; start: number; end: number };
 const SEPARATORS = MODELS.filter(model => model.kind === 'stems');
 // Two ways to dig into a channel (or into the range chosen on it): "Yolo" runs one of the classic separators again, with nothing to
 // type or pick; "Targeted" pulls one named, described or hummed sound. The dialog keeps one size on every page.
-export function DetailPicker({ request, profile, engine, busy, close, extract, submitShortcut, sourceUrl, variant, setVariant, reference, setReference, referenceOffset, setReferenceOffset }: { reference: ReferenceAudio | null; setReference: (value: ReferenceAudio | null) => void; referenceOffset: number; setReferenceOffset: (value: number) => void; variant: 'small-tv' | 'large-tv'; setVariant: (variant:'small-tv'|'large-tv') => void; request: DetailRequest; profile: Profile; engine: Engine | null; busy: boolean; close: () => void; extract: (mode: 'uss' | 'sam' | 'guidesep' | 'stems', target: string, guidance?: SAMGuidance, reference?: ReferenceAudio, model?: string) => void; sourceUrl: string; submitShortcut: { current: () => void } }) {
+export function DetailPicker({ request, profile, engine, busy, close, extract, submitShortcut, sourceUrl, sourceIsAudio, variant, setVariant, reference, setReference, referenceOffset, setReferenceOffset }: { reference: ReferenceAudio | null; setReference: (value: ReferenceAudio | null) => void; referenceOffset: number; setReferenceOffset: (value: number) => void; variant: 'small-tv' | 'large-tv'; setVariant: (variant:'small-tv'|'large-tv') => void; request: DetailRequest; profile: Profile; engine: Engine | null; busy: boolean; close: () => void; extract: (mode: 'uss' | 'sam' | 'guidesep' | 'stems', target: string, guidance?: SAMGuidance, reference?: ReferenceAudio, model?: string) => void; sourceUrl: string; sourceIsAudio: boolean; submitShortcut: { current: () => void } }) {
   const [page, setPage] = useState<'yolo' | 'targeted'>('yolo');
   const [mode, setMode] = useState<'uss' | 'sam' | 'guidesep'>('sam');
   const [separator, setSeparator] = useState('mrx');
@@ -40,8 +40,8 @@ export function DetailPicker({ request, profile, engine, busy, close, extract, s
       </> : <>
         <div className="detail-models" role="group" aria-label="Detail model"><button aria-pressed={mode === 'sam'} onClick={() => setMode('sam')}>SAM Audio <small>{variant} · experimental</small></button><button aria-pressed={mode === 'uss'} onClick={() => setMode('uss')}>USS <small>AudioSet classes</small></button><button aria-pressed={mode === 'guidesep'} onClick={() => setMode('guidesep')}>GuideSep <small>music · reference sound</small></button></div>
         {mode === 'sam' && <SAMVariantSwitch variant={variant} setVariant={setVariant} disabled={preparing || busy} largeAvailable={!!engine?.samModels} reset={() => setSAM(null)}/>}
-        {mode !== 'guidesep' && <TargetPicker target={target} setTarget={setTarget}/>}
-        {mode === 'sam' && <SAMGuidanceEditor range={request} sourceUrl={sourceUrl} value={guidance} change={setGuidance} supported={!!engine?.samPrompts} visualSupported={!!engine?.samVisual}/>}
+        {mode !== 'guidesep' && !(mode === 'sam' && guidance.visualOnly) && <TargetPicker target={target} setTarget={setTarget}/>}
+        {mode === 'sam' && <SAMGuidanceEditor range={request} sourceUrl={sourceUrl} value={guidance} change={setGuidance} supported={!!engine?.samPrompts} visualSupported={!!engine?.samVisual && !sourceIsAudio}/>}
         {mode === 'guidesep' && <GuideSepPanel profile={profile} engine={engine} state={guide} setState={setGuide} reference={reference} setReference={setReference} offset={referenceOffset} setOffset={setReferenceOffset} busy={busy}/>}
         {guidanceError && <p className="error-banner" role="alert">{guidanceError}</p>}
         {mode === 'sam' && <SAMPrepare sam={sam} setSAM={setSAM} profile={profile} variant={variant} busy={busy}/>}

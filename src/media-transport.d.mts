@@ -7,6 +7,7 @@ export class MediaTransport {
   attachVideo(video: HTMLVideoElement | null): void;
   setAudio(context: AudioContext | null, tracks: { stem: { id: string }; buffer: AudioBuffer | null }[], mix: Record<string, { mute: boolean; solo: boolean; level: number; pan?: number }>): void;
   setMix(mix: Record<string, { mute: boolean; solo: boolean; level: number; pan?: number }>): void;
+  setMasterLevel(level: number): void;
   setEdits(edits: Record<string, import('./clip-edits.mjs').ChannelEdit>): void;
   level(id: string): number;
   setMetering(on: boolean): void;

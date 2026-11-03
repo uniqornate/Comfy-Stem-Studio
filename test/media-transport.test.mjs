@@ -78,6 +78,17 @@ test('original and stems route audio exclusively, mute/solo updates live gains',
   assert.equal(video.muted, true); assert.equal(transport.gains.get('b').gain.value, 0); transport.dispose();
 });
 
+test('master volume follows original playback and survives attaching a new video', () => {
+  const { transport, video } = fixture();
+  transport.setMasterLevel(.35);
+  assert.equal(video.volume, .35);
+  transport.setMode('original');
+  assert.equal(video.muted, false);
+  const replacement = new Video(); transport.attachVideo(replacement);
+  assert.equal(replacement.volume, .35);
+  transport.dispose();
+});
+
 test('removing the last preview track stops stem sources and unmutes the original video', async () => {
   const { transport, video } = fixture(); await transport.play();
   assert.equal(video.muted, true); assert.equal(transport.sources.length, 2);
