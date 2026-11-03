@@ -14,6 +14,7 @@ changes before registering or editing work.
 
 | Work | Status | Owner | Scope | Next |
 |---|---|---|---|---|
+| W-20261104-68 | DONE | Codex | Removed the desktop development launcher run.bat from the repository. | No runtime action; use the package scripts for releases. |
 | W-20261104-67 | WAITING_USER | Codex | Windows v0.12.48 setup and core installers built and published as a GitHub Release; offline checks passed. | User installs Setup.exe and checks model selection, download and connection on their machine. |
 | W-20261104-66 | DONE | Codex | Desktop model setup source published to origin/main at eab0208. | Release followed in W-20261104-67. |
 | W-20261104-65 | SUPERSEDED | Codex | NodePack source pushed at 70ec19e; desktop unified setup made SFC optional, verifies chosen separator, offers HTDemucs and installs integration without an SFC checkpoint. | Packaged in W-20261104-67; user acceptance remains there. |
@@ -31,7 +32,7 @@ changes before registering or editing work.
 | W-20261030-53 | WAITING_USER | Codex | Desktop 0.12.45 source and Windows release published. | User installs the published setup and performs live ComfyUI/media acceptance. |
 | W-20261027-52 | WAITING_USER | Codex | 0.12.45: audio-only transfer before separation, with bounded audio sections above 96 MiB; mirrored NodePack 0.13.38. | User installs fixed-path setup, restarts ComfyUI and tests long source. |
 | W-20261025-51 | WAITING_USER | Codex | 0.12.44: stable Shift multi-channel selection on pointer press; mirrored with NodePack 0.13.37. | User checks repeated Shift-clicks on channel headers in the running app. |
-| W-20261025-50 | WAITING_USER | Codex | Root run.bat starts the desktop dev script through Bun from its own directory. | User double-clicks run.bat and checks the dev server. |
+| W-20261025-50 | SUPERSEDED | Codex | Root run.bat used to start the desktop dev script through Bun. | Removed in W-20261104-68. |
 | W-20261025-49 | WAITING_USER | Codex | 0.12.43 compact Projects dialog, active highlight and project-record deletion, mirrored with NodePack 0.13.36. | User checks modal layout and deletes a disposable project in the running app. |
 | W-20261025-48 | WAITING_USER | Codex | 0.12.42: shared undo/redo across channel, edit and group changes; Ctrl+G group toggle; original-audio fallback. Mirrored with NodePack 0.13.35. | User checks parent deletion undo/redo, grouping and empty-timeline playback in the running app. |
 | W-20261024-47 | WAITING_USER | Codex | 0.12.41: plain click clears the selected range, channel delete count is a trash badge; mirrored with NodePack 0.13.34. | User checks range clearing and badge in the running UI. |
@@ -86,6 +87,15 @@ changes before registering or editing work.
 1. User installs the published v0.12.48 Setup.exe and checks model selection, model download and connection with their local ComfyUI.
 
 ## CHRONOLOGICAL LOG
+
+### W-20261104-68: Remove development launcher from desktop repository
+
+- Agent: Codex | Provider: OpenAI | Surface: Codex desktop
+  Time: 2026-11-04T02:26:52+03:00 | Work: W-20261104-68
+  Change: Removed the tracked root run.bat so the release repository does not present a developer-only launcher alongside the application source. Kept the normal development and packaging scripts in package.json. Unrelated local media and staging files were not changed.
+  Validation: Verified run.bat was tracked, searched repository documentation for references, and checked the staged deletion. No app, installer, ComfyUI job or media was run.
+  Artifacts: removed run.bat; docs/HANDOFF.md.
+  Next: User tests the published v0.12.48 installer independently; this repository cleanup needs no live acceptance.
 
 ### W-20261104-67: Windows 0.12.48 release
 
