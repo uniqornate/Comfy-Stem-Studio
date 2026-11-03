@@ -1,6 +1,6 @@
 {
   "name": "stem-studio",
-  "version": "0.12.47",
+  "version": "0.12.48",
   "private": true,
   "description": "Local video soundtrack cleanup powered by ComfyUI",
   "author": "Stem Studio contributors",
