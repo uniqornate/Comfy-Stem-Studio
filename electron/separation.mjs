@@ -1,3 +1,4 @@
+import { repairGraph, repairChannels } from '../src/dialogue-repair.mjs';
 import { Comfy } from '@comfyorg/sdk';
 import { randomUUID, createHash } from 'node:crypto';
 import { createReadStream, constants } from 'node:fs';
@@ -16,6 +17,7 @@ import { prepareAudioSource, uploadLargeAudio, audioWindows, SAFE_UPLOAD } from 
 
 const CHANNELS = [{ key: 'dialogue', label: 'Dialogue', node: '10' }, { key: 'music', label: 'Music', node: '11' }, { key: 'effects', label: 'Effects', node: '12' }];
 function baseWorkflow(options = {}) {
+  if (options.mode === 'repair') return repairGraph(options);
   if (options.mode === 'brush') return brushGraph(options);
   if (options.mode === 'music') return musicGraph();
   if (options.mode === 'uss' && options.target === 'All') return {
@@ -104,7 +106,7 @@ async function probeEngine(profile, fetchImpl = fetch) {
     const missing = ['LoadAudio', 'StemStudioSeparate', 'SaveAudio'].filter(name => !nodes[name]);
     const models = nodes.StemStudioSeparate?.input?.required?.model?.[0] || ['sfc'];
     const targets = nodes.StemStudioExtract?.input?.required?.target?.[0] || [];
-    return { ...brushCapability(nodes), ...musicCapability(nodes), chunkAudio: !!nodes.StemStudioLoadAudioRange, samModels: !!nodes.StemStudioSAM?.input?.optional?.model_variant, editAudio: !!nodes.StemStudioEditAudio, projectOutputs: !!nodes.StemStudioExtractAll?.input?.optional?.filename_prefix, detailRange: !!nodes.StemStudioAudioRange && !!nodes.StemStudioRestoreRange, sam: !!nodes.StemStudioSAM, guidesep: !!nodes.StemStudioGuideSep, samPrompts: !!nodes.StemStudioSAM?.input?.optional?.guidance_json, samVisual: !!nodes.StemStudioSAM?.input?.optional?.video && !!nodes.LoadVideo, ready: missing.length === 0, models, autoThreshold: !!nodes.StemStudioExtract?.input?.optional?.auto_threshold && !!nodes.StemStudioExtractAll?.input?.optional?.auto_threshold, targets: targets.filter(name => name !== 'USS models not installed' && (name !== 'All' || nodes.StemStudioExtractAll)), message: missing.length ? `Missing audio nodes: ${missing.join(', ')}. Install the integration, restart ComfyUI, then check again.` : 'Audio nodes available. Choose an installed separation model or USS target extraction.' };
+    return { ...brushCapability(nodes), longMMAudio: !!nodes.StemStudioMMAudioLong, ...musicCapability(nodes), chunkAudio: !!nodes.StemStudioLoadAudioRange, samModels: !!nodes.StemStudioSAM?.input?.optional?.model_variant, editAudio: !!nodes.StemStudioEditAudio, projectOutputs: !!nodes.StemStudioExtractAll?.input?.optional?.filename_prefix, detailRange: !!nodes.StemStudioAudioRange && !!nodes.StemStudioRestoreRange, sam: !!nodes.StemStudioSAM, guidesep: !!nodes.StemStudioGuideSep, samPrompts: !!nodes.StemStudioSAM?.input?.optional?.guidance_json, samVisual: !!nodes.StemStudioSAM?.input?.optional?.video && !!nodes.LoadVideo, ready: missing.length === 0, models, autoThreshold: !!nodes.StemStudioExtract?.input?.optional?.auto_threshold && !!nodes.StemStudioExtractAll?.input?.optional?.auto_threshold, targets: targets.filter(name => name !== 'USS models not installed' && (name !== 'All' || nodes.StemStudioExtractAll)), message: missing.length ? `Missing audio nodes: ${missing.join(', ')}. Install the integration, restart ComfyUI, then check again.` : 'Audio nodes available. Choose an installed separation model or USS target extraction.' };
   } catch (error) { return { ready: false, message: `Audio engine could not be checked: ${error.message}` }; }
 }
 const lastReady = new Map();
@@ -198,9 +200,9 @@ export class Separation {
     if (this.active) throw new Error('A separation job is already active.');
     if (!options || typeof options !== 'object' || Array.isArray(options)) throw new Error('Invalid separation options.');
     if (this.state.phase === 'complete' && this.state.runId && this.state.runId !== this.delivered && !this.missed.some(item => item.runId === this.state.runId)) this.missed = [...this.missed, structuredClone(this.state)].slice(-12);
-    this.active = true; this.cancelRequested = false; this.abort = new AbortController(); this.state = { phase: 'checking', message: 'Checking audio workflow…', stems: [], canCancel: true };
+    this.active = true; this.cancelRequested = false; this.abort = new AbortController(); this.state = { phase: 'checking', message: 'Checking audio workflow…', stems: [], canCancel: true, rootRunId: options.rootRunId };
     if (!['sfc', 'bandit', 'mrx'].includes(options.model || 'mrx')) { this.active = false; throw new Error('Unknown model.'); }
-    if (options.mode && !['stems', 'uss', 'sam', 'guidesep', 'brush', 'music'].includes(options.mode)) { this.active = false; throw new Error('Unknown operation.'); }
+    if (options.mode && !['stems', 'uss', 'sam', 'guidesep', 'brush', 'music', 'repair'].includes(options.mode)) { this.active = false; throw new Error('Unknown operation.'); }
     try { stemWorkflow(options); } catch (error) { this.active = false; throw error; }
     this.pending = this.run(profile, sourcePath, options).catch(error => { this.state.phase = this.cancelRequested || error.name === 'AbortError' ? 'cancelled' : 'failed'; this.state.message = this.state.phase === 'cancelled' ? 'Separation cancelled.' : error.message; }).finally(() => { this.active = false; this.job = null; this.abort = null; this.state.canCancel = false; });
     return this.snapshot();
@@ -212,9 +214,10 @@ export class Separation {
     if (options.mode === 'uss' && options.autoThreshold && !status.autoThreshold) throw new Error('Auto threshold needs the updated Stem Studio integration. Retry setup and restart ComfyUI, or select Manual.');
     if (options.outputPrefix && options.mode === 'uss' && options.target === 'All' && !status.projectOutputs) throw Error('Update the integration and restart idle ComfyUI to enable project-organized USS outputs.');
     if (options.mode === 'uss' && options.target === 'All' && (options.threshold ?? 0.1) <= 0) throw new Error('All needs a detection threshold above zero.');
+    if (options.mode === 'repair' && options.repair?.mode === 'regenerate' && !options.samVideoPath) throw Error('Regenerate requires the original video.');
     if (options.mode === 'sam' && (!status.sam || typeof options.target !== 'string' || !options.target.trim() || options.target.length > 200)) throw new Error('SAM integration or target is unavailable. Update integration and prepare SAM Audio.');
     if (options.range && !status.detailRange) throw new Error('Range extraction needs the updated integration. Retry setup and restart idle ComfyUI.');
-    if (!['uss', 'sam', 'guidesep', 'music', 'brush'].includes(options.mode) && status.models && !status.models.includes(options.model || 'mrx')) throw new Error('This model is not installed. Select it in setup and restart ComfyUI.');
+    if (!['uss', 'sam', 'guidesep', 'music', 'brush', 'repair'].includes(options.mode) && status.models && !status.models.includes(options.model || 'mrx')) throw new Error('This model is not installed. Select it in setup and restart ComfyUI.');
     if (options.mode === 'guidesep' && options.referenceOffset !== undefined && (!Number.isFinite(options.referenceOffset) || Math.abs(options.referenceOffset) > 600)) throw new Error('Reference offset must be within 10 minutes.');
     if (options.mode === 'guidesep' && (!status.guidesep || !options.referencePath || typeof options.target !== 'string' || !options.target.trim())) throw new Error('GuideSep integration or reference sound is unavailable. Update the integration, prepare GuideSep and choose a reference.');
     if (options.mode === 'brush') {
@@ -222,6 +225,7 @@ export class Separation {
       if (model === 'mmaudio') {
         if (!status.mmaudio || !status.detailRange) throw new Error('MMAudio needs the updated Stem Studio integration and its node pack. Prepare it from the brush dialog and restart ComfyUI.');
         if (!status.mmaudioModel) throw new Error('ComfyUI does not list the MMAudio files yet. Finish preparing MMAudio in the brush dialog and restart ComfyUI.');
+        if (options.brush?.video && options.brush.seconds > 12 && !status.longMMAudio) throw Error('Long MMAudio selections need the updated Stem Studio integration. Restart ComfyUI after updating.');
         if (options.brush?.video && (!status.samVisual || !options.samVideoPath)) throw new Error('Using the video needs native LoadVideo and the original source video.');
       } else {
         const listed = status.brushModels ? status.brushModels[model] : model === 'small' && status.brushModel;
@@ -237,15 +241,16 @@ export class Separation {
     this.state.phase = 'preparing'; this.state.message = 'Preparing the soundtrack from the source media…';
     const prepared = await this.prepareAudio(profile, sourcePath, this.audioScript, this.abort.signal);
     try {
-    const windows = prepared.duration ? audioWindows(prepared.duration, prepared.size) : [null];
+    // Brush pads to the complete timeline and does its own video windowing.
+    const windows = !['repair', 'brush'].includes(options.mode) && prepared.duration ? audioWindows(prepared.duration, prepared.size) : [null];
     const chunked = windows.length > 1;
     if (chunked && !status.chunkAudio) throw Error('Long-audio processing needs the updated Stem Studio node. Update the integration and restart ComfyUI.');
     process.env.COMFY_BASE_URL = normalizeEndpoint(profile.proxyUrl);
     const client = this.makeClient();
     this.state.phase = 'uploading'; this.state.progress = overallProgress('uploading'); this.state.message = 'Sending the soundtrack to ComfyUI…';
     const sourceAsset = prepared.size < SAFE_UPLOAD ? client.assets.fromFile(prepared.path) : await this.uploadAudio(profile, prepared.path, prepared.size, value => { this.state.progress = 0.03 * value; }, this.abort.signal);
-    const visualSize = options.sam?.visual || options.brush?.video ? (await stat(options.samVideoPath).catch(() => null))?.size : null;
-    const visualAsset = visualSize == null ? (options.sam?.visual || options.brush?.video ? client.assets.fromFile(options.samVideoPath) : null) : visualSize < SAFE_UPLOAD ? client.assets.fromFile(options.samVideoPath) : await this.uploadAudio(profile, options.samVideoPath, visualSize, () => {}, this.abort.signal);
+    const visualSize = options.sam?.visual || options.brush?.video || (options.mode === 'repair' && options.repair?.mode === 'regenerate') ? (await stat(options.samVideoPath).catch(() => null))?.size : null;
+    const visualAsset = visualSize == null ? (options.sam?.visual || options.brush?.video || (options.mode === 'repair' && options.repair?.mode === 'regenerate') ? client.assets.fromFile(options.samVideoPath) : null) : visualSize < SAFE_UPLOAD ? client.assets.fromFile(options.samVideoPath) : await this.uploadAudio(profile, options.samVideoPath, visualSize, () => {}, this.abort.signal);
     const referenceSize = options.mode === 'guidesep' ? (await stat(options.referencePath).catch(() => null))?.size : null;
     const referenceAsset = options.mode !== 'guidesep' ? null : referenceSize == null || referenceSize < SAFE_UPLOAD ? client.assets.fromFile(options.referencePath) : await this.uploadAudio(profile, options.referencePath, referenceSize, () => {}, this.abort.signal);
     const runId = randomUUID(), allStems = [];
@@ -278,7 +283,7 @@ export class Separation {
     if (job.status === 'canceled') { this.state.phase = 'cancelled'; this.state.message = 'Separation cancelled by ComfyUI.'; return; }
     if (job.status !== 'succeeded') throw new Error(`Separation ${job.status}: ${job.error?.message || JSON.stringify(job.error) || 'See the ComfyUI log.'}`);
     const targetName = (options.target || 'target').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70) || 'target';
-    const channels = options.mode === 'music' ? MUSIC_CHANNELS : options.mode === 'brush' ? [{ key: targetName, label: String(options.target).slice(0, 60), node: '10' }] : ['uss', 'sam', 'guidesep'].includes(options.mode) ? [{ key: targetName, label: options.target, node: '10' }, { key: 'remainder', label: 'Remainder', node: '11' }] : CHANNELS;
+    const channels = options.mode === 'repair' ? repairChannels(options) : options.mode === 'music' ? MUSIC_CHANNELS : options.mode === 'brush' ? [{ key: targetName, label: String(options.target).slice(0, 60), node: '10' }] : ['uss', 'sam', 'guidesep'].includes(options.mode) ? [{ key: targetName, label: options.target, node: '10' }, { key: 'remainder', label: 'Remainder', node: '11' }] : CHANNELS;
     let selected = channels.map(channel => ({ ...channel, output: job.outputs.find(output => output.nodeId === channel.node && output.type === 'audio') }));
     if (options.mode === 'uss' && options.target === 'All') {
       const names = status.targets.filter(name => name !== 'All');
@@ -305,11 +310,13 @@ export class Separation {
       if (!path) { path = join(directory, `${channel.key}.flac`); await channel.output.toFile(path); }
       const info = await stat(path); if (info.size === 0) throw new Error(`${channel.label} output was empty.`);
       const id = randomUUID(); this.outputs.set(id, { path, native, name: options.parentId ? `${options.parentId.slice(0, 8)}-${channel.key}-${id.slice(0, 6)}.flac` : chunked ? `${channel.key}-${String(part + 1).padStart(3, '0')}.flac` : `${channel.key}.flac` });
-      stems.push({ id, label: chunked ? `${channel.label} · ${part + 1}/${windows.length}` : channel.label, size: info.size, url: this.expose(path), ...(chunkRange ? { start: chunkRange.start, end: chunkRange.end, channelKey: channel.key } : {}), ...(options.parentId ? { parentId: options.parentId } : {}), ...(options.mode === 'brush' ? { kind: 'brush' } : {}) });
+      stems.push({ id, label: chunked ? `${channel.label} · ${part + 1}/${windows.length}` : channel.label, size: info.size, url: this.expose(path), ...(chunkRange ? { start: chunkRange.start, end: chunkRange.end, channelKey: channel.key } : {}), ...(options.parentId ? { parentId: options.parentId } : {}), ...(options.mode === 'brush' ? { kind: 'brush' } : {}),
+          ...(options.mode === 'repair' && channel.node === '10' ? { kind: 'repair', parentId: options.parentId || stems[0].id,
+            ...(options.repair.section ? { start: options.repair.section.start, end: options.repair.section.end, channelKey: 'repair' } : {}) } : {}) });
     }
     allStems.push(...stems);
     this.job = null;
-    this.state = { phase: part + 1 === windows.length ? 'complete' : 'running', message: chunked ? `Audio section ${part + 1}/${windows.length} ready.` : `${selected.length} channels ready. Preview or save each channel, or download all.`, progress: (part + 1) / windows.length, stems: [...allStems], canCancel: part + 1 < windows.length, runId, parentId: options.parentId, rootRunId: options.rootRunId, model: ['uss', 'sam'].includes(options.mode) ? `${options.mode.toUpperCase()} · ${options.target}` : options.mode === 'guidesep' ? `GuideSep · ${options.target}` : options.mode === 'brush' ? `Brush · ${String(options.target).slice(0, 40)}` : options.mode === 'music' ? 'Music · 6 stems' : options.model || 'mrx' };
+    this.state = { phase: part + 1 === windows.length ? 'complete' : 'running', message: chunked ? `Audio section ${part + 1}/${windows.length} ready.` : `${selected.length} channels ready. Preview or save each channel, or download all.`, progress: (part + 1) / windows.length, stems: [...allStems], canCancel: part + 1 < windows.length, runId, parentId: options.parentId, rootRunId: options.rootRunId, model: options.mode === 'repair' ? 'Dialogue Repair' : ['uss', 'sam'].includes(options.mode) ? `${options.mode.toUpperCase()} · ${options.target}` : options.mode === 'guidesep' ? `GuideSep · ${options.target}` : options.mode === 'brush' ? `Brush · ${String(options.target).slice(0, 40)}` : options.mode === 'music' ? 'Music · 6 stems' : options.model || 'mrx' };
     }
     } finally { await prepared.cleanup(); }
   }

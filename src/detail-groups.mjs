@@ -14,5 +14,5 @@ export function groupedTracks(stems, collapsed = new Set()) {
   return result;
 }
 export function initialMix(stems, previous = {}, independent = false) {
-  return Object.fromEntries(stems.map((stem, index) => [stem.id, previous[stem.id] || { mute: !!stem.parentId, solo: independent && index === 0, level: 1 }]));
+  return Object.fromEntries(stems.map((stem, index) => [stem.id, previous[stem.id] || { mute: !!stem.parentId, solo: independent && index === 0, level: stem.kind === 'repair' ? previous[stem.parentId]?.level ?? 1 : 1, ...(stem.kind === 'repair' ? { pan: previous[stem.parentId]?.pan ?? 0 } : {}) }]));
 }

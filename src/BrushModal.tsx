@@ -7,7 +7,7 @@ const MIN = 0.5, MAX: Record<BrushModel, number> = { small: 60, medium: 60, mmau
 const NAMES: Record<BrushModel, { name: string; note: string }> = {
   small: { name: 'Small-SFX', note: 'Stable Audio 3 · fast' },
   medium: { name: 'Medium', note: 'Stable Audio 3 · 9 GB' },
-  mmaudio: { name: 'MMAudio', note: 'Sound for picture · 12 s' },
+  mmaudio: { name: 'MMAudio', note: 'Sound for picture' },
 };
 const busyPhase = (state: BrushState | null) => state?.phase === 'downloading' || state?.phase === 'installing';
 const remembered = (): BrushModel => { try { const value = localStorage.getItem('brushModel'); return value === 'medium' || value === 'mmaudio' ? value : 'small'; } catch { return 'small'; } };
@@ -18,7 +18,8 @@ export function BrushModal({ region, engine, profile, busy, hasVideo, close, ref
   const seconds = region.end - region.start, state = states[model] || null, active = busyPhase(state);
   const anyActive = Object.values(states).some(item => busyPhase(item || null));
   const ready = model === 'mmaudio' ? !!engine?.mmaudio && !!engine?.mmaudioModel : !!engine?.brush && !!engine?.brushModels?.[model];
-  const problem = seconds < MIN ? `Paint at least ${MIN} seconds.` : seconds > MAX[model] ? `Paint at most ${MAX[model]} seconds at a time with this model.` : model !== 'mmaudio' && !engine?.brush ? 'Update the Stem Studio integration and ComfyUI first.' : model === 'mmaudio' && !engine?.mmaudio ? 'Prepare MMAudio first.' : !ready ? 'Download the model first.' : !prompt.trim() ? 'Describe the sound.' : '';
+  const longVideo = model === 'mmaudio' && video && hasVideo && seconds > MAX.mmaudio;
+  const problem = seconds < MIN ? `Paint at least ${MIN} seconds.` : longVideo && ready && !engine?.longMMAudio ? 'Update the Stem Studio integration and restart ComfyUI to paint longer videos.' : !longVideo && seconds > MAX[model] ? `Paint at most ${MAX[model]} seconds at a time with this model.` : model !== 'mmaudio' && !engine?.brush ? 'Update the Stem Studio integration and ComfyUI first.' : model === 'mmaudio' && !engine?.mmaudio ? 'Prepare MMAudio first.' : !ready ? 'Download the model first.' : !prompt.trim() ? 'Describe the sound.' : '';
   const read = (which: BrushModel) => which === 'mmaudio' ? window.desktop!.mmaudioStatus(profile) : window.desktop!.brushStatus(profile, which);
   useEffect(() => { field.current?.focus(); }, []);
   useEffect(() => { try { localStorage.setItem('brushModel', model); } catch {} setConsent(false); setError(''); void read(model).then(next => setStates(previous => ({ ...previous, [model]: next }))).catch(() => {}); }, [model]);
@@ -41,7 +42,7 @@ export function BrushModal({ region, engine, profile, busy, hasVideo, close, ref
         <div className="brush-models" role="group" aria-label="Sound model">{(Object.keys(NAMES) as BrushModel[]).map(key => <button key={key} aria-pressed={model === key} disabled={anyActive} onClick={() => setModel(key)}><strong>{NAMES[key].name}</strong><small>{NAMES[key].note}</small></button>)}</div>
         <textarea ref={field} className="brush-prompt" rows={3} maxLength={300} value={prompt} placeholder="e.g. slow footsteps on wet gravel, close up" onChange={event => setPrompt(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); event.stopPropagation(); submit(); } }}/>
         {model === 'mmaudio' && <label className="sam-consent"><input type="checkbox" checked={video && hasVideo} disabled={!hasVideo} onChange={event => setVideo(event.target.checked)}/> {hasVideo ? 'Use the picture of this region to time the sound' : 'The source has no picture; the prompt alone is used'}</label>}
-        <p className="helper">{model === 'small' ? 'Paints a new channel from Stable Audio 3 Small-SFX, placed at this time and silent elsewhere. Short, specific effects work best.' : model === 'medium' ? 'Stable Audio 3 Medium: larger and slower, built for longer and more musical sounds. Same prompt, same placement.' : 'MMAudio makes sound that follows the picture of this region (up to 12 s), guided by your prompt.'}</p>
+        <p className="helper">{model === 'small' ? 'Paints a new channel from Stable Audio 3 Small-SFX, placed at this time and silent elsewhere. Short, specific effects work best.' : model === 'medium' ? 'Stable Audio 3 Medium: larger and slower, built for longer and more musical sounds. Same prompt, same placement.' : video && hasVideo ? (longVideo ? 'Overlapping sections will be crossfaded into one channel.' : 'Follows the picture. Longer selections are joined automatically.') : 'Text only: up to 12 seconds. Enable video guidance for longer selections.'}</p>
         {needsDownload && <details className="sam-preparation" open><summary>{model === 'mmaudio' ? 'Prepare MMAudio' : `Download ${NAMES[model].name}`}</summary>
           {model === 'small' && <p>Stable Audio 3 Small-SFX (2.3 GB) and its T5Gemma text encoder (1.2 GB), under the Stability AI Community License. Saved in ComfyUI/models/audio_separation/stable-audio-3 and checked against pinned hashes. No account needed.</p>}
           {model === 'medium' && <p>Stable Audio 3 Medium (9.2 GB) plus the shared T5Gemma encoder (1.2 GB if not present yet), under the Stability AI Community License. Saved in ComfyUI/models/audio_separation/stable-audio-3 and checked against pinned hashes. It needs a capable GPU.</p>}

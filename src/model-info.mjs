@@ -10,7 +10,7 @@ export const MODEL_INFO = [
   { key: 'guidesep', name: 'GuideSep', role: 'Instrument by reference sound', disk: null, diskNote: 'About 1 GB checkpoint', runs: 'Private Python runtime', work: '4 s windows, mono 16 kHz', license: 'MIT' },
   { key: 'brush-small', name: 'Stable Audio 3 Small-SFX', role: 'Brush: sound effects from a prompt', disk: 3457648943, runs: 'ComfyUI native nodes, GPU or CPU', work: 'Up to 60 s per region', license: 'Stability AI Community License' },
   { key: 'brush-medium', name: 'Stable Audio 3 Medium', role: 'Brush: longer and more musical sounds', disk: 10409380663, runs: 'ComfyUI native nodes, GPU', work: 'Up to 60 s per region', license: 'Stability AI Community License' },
-  { key: 'brush-mmaudio', name: 'MMAudio', role: 'Brush: sound that follows the picture', disk: 5609697726, runs: 'ComfyUI node pack, GPU', work: 'Up to 12 s per region', license: 'CC BY-NC 4.0, non-commercial' },
+  { key: 'brush-mmaudio', name: 'MMAudio', role: 'Brush: sound that follows the picture', disk: 5609697726, runs: 'ComfyUI node pack, GPU', work: 'Video: auto-joined sections. Text only: 12 s', license: 'CC BY-NC 4.0, non-commercial' },
 ];
 export function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return '';

@@ -27,7 +27,7 @@ export function normalizeBrush(value) {
   if (!BRUSH_MODELS.includes(model) || (video && model !== 'mmaudio')) throw Error('Unknown sound model.');
   const { seconds, start } = value, seed = value.seed ?? 0, steps = value.steps ?? 8;
   if (![seconds, start, seed, steps].every(Number.isFinite) || start < 0 || start > 864000) throw Error('Select a valid region on the timeline.');
-  const longest = model === 'mmaudio' ? MMAUDIO_MAX_SECONDS : BRUSH_MAX_SECONDS;
+  const longest = model === 'mmaudio' ? (video ? 864000 - start : MMAUDIO_MAX_SECONDS) : BRUSH_MAX_SECONDS;
   if (seconds < BRUSH_MIN_SECONDS || seconds > longest) throw Error(`Paint between ${BRUSH_MIN_SECONDS} and ${longest} seconds at a time with this model.`);
   if (!Number.isInteger(steps) || steps < 4 || steps > 50 || !Number.isInteger(seed) || seed < 0 || seed > 2 ** 32) throw Error('Invalid brush settings.');
   return { prompt, seconds: Math.round(seconds * 1000) / 1000, start: Math.round(start * 1000) / 1000, seed, steps, model, video };

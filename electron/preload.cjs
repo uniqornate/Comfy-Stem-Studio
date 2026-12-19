@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('desktop', Object.freeze({
   samStatus: (profile, variant) => ipcRenderer.invoke('sam:status', profile, variant),
   prepareSAM: (profile, token, variant) => ipcRenderer.invoke('sam:prepare', profile, token, variant),
   cancelSAM: () => ipcRenderer.invoke('sam:cancel'),
+  repairModels: (profile, request) => ipcRenderer.invoke('repair:models', profile, request),
   guidesepStatus: profile => ipcRenderer.invoke('guidesep:status', profile),
   prepareGuideSep: profile => ipcRenderer.invoke('guidesep:prepare', profile),
   cancelGuideSep: () => ipcRenderer.invoke('guidesep:cancel'),

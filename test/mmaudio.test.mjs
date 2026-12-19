@@ -11,6 +11,17 @@ import { MMAudioManager, comfyPython, verifyPack } from '../electron/mmaudio-man
 import manifest from '../electron/mmaudio-manifest.json' with { type: 'json' };
 
 const profile = { comfyUrl: 'http://127.0.0.1:8188', proxyUrl: 'http://127.0.0.1:8189' };
+test('long video brush uses one windowed sampler, one timeline offset and one save', () => {
+  const graph = stemWorkflow({ mode: 'brush', target: 'rain', brush: { model: 'mmaudio', start: 3.25, seconds: 30.187, video: true, seed: 10, prompt: 'rain' } });
+  assert.equal(graph['7'].class_type, 'StemStudioMMAudioLong');
+  assert.equal(graph['7'].inputs.duration, 30.187);
+  assert.deepEqual(graph['7'].inputs.video, ['6', 0]);
+  assert.equal(graph['7'].inputs.start_seconds, graph['9'].inputs.start_seconds);
+  assert.equal(graph['7'].inputs.seed, 10);
+  assert.equal(graph['22'], undefined);
+  assert.equal(Object.values(graph).filter(n => n.class_type === 'SaveAudio').length, 1);
+});
+
 const brush = { prompt: 'door slam', seconds: 3, start: 5, seed: 1 };
 const blob = bytes => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
 

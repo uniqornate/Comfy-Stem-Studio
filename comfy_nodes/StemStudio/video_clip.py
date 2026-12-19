@@ -17,20 +17,23 @@ def frame_indices(times, moments, hold=0.5):
     return chosen
 
 
-def clip_frames(video, start, seconds):
+def clip_frames(video, start, seconds, fps=FPS, max_side=MAX_SIDE, container_clock=False):
     import av
     import numpy as np
     import torch
     import comfy.model_management as mm
     source = video.get_stream_source()
-    count = max(1, int(round(seconds * FPS)))
-    moments = [start + index / FPS for index in range(count)]
+    count = max(1, int(round(seconds * fps)))
+    moments = [start + index / fps for index in range(count)]
     times, frames = [], []
     with av.open(source) as container:
         if not container.streams.video:
             raise ValueError('The source has no video frames.')
         stream = container.streams.video[0]
         origin = float((stream.start_time or 0) * stream.time_base)
+        # H3 alignment follows the container clock, including any leading video delay.
+        if container_clock and container.start_time is not None:
+            origin = container.start_time / av.time_base
         container.seek(max(0, int((origin + max(0.0, start - 0.5)) / stream.time_base)), stream=stream, backward=True)
         for frame in container.decode(stream):
             mm.throw_exception_if_processing_interrupted()
@@ -41,7 +44,7 @@ def clip_frames(video, start, seconds):
                 continue
             if moment > moments[-1] + 0.1:
                 break
-            scale = min(1, MAX_SIDE / max(frame.width, frame.height))
+            scale = min(1, max_side / max(frame.width, frame.height))
             width, height = max(2, round(frame.width * scale)), max(2, round(frame.height * scale))
             rgb = frame.reformat(width=width, height=height, format='rgb24').to_ndarray()
             rotation = int(getattr(frame, 'rotation', 0) or 0)

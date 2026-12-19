@@ -139,9 +139,19 @@ from .music_nodes import StemStudioMusicSeparate
 NODE_CLASS_MAPPINGS["StemStudioMusicSeparate"] = StemStudioMusicSeparate
 NODE_DISPLAY_NAME_MAPPINGS["StemStudioMusicSeparate"] = "Stem Studio - Music Stems (6)"
 
+from .long_mmaudio import StemStudioMMAudioLong
+NODE_CLASS_MAPPINGS["StemStudioMMAudioLong"] = StemStudioMMAudioLong
+NODE_DISPLAY_NAME_MAPPINGS["StemStudioMMAudioLong"] = "Stem Studio - MMAudio Long Video"
+
 from .video_clip import StemStudioVideoClip
 NODE_CLASS_MAPPINGS["StemStudioVideoClip"] = StemStudioVideoClip
 NODE_DISPLAY_NAME_MAPPINGS["StemStudioVideoClip"] = "Stem Studio - Video Region Frames"
 
 from .media_transfer import register as register_media_transfer
 register_media_transfer()
+
+from .dialogue_repair import StemStudioDialogueRepair
+from .repair_models import register as register_repair
+NODE_CLASS_MAPPINGS['StemStudioDialogueRepair'] = StemStudioDialogueRepair
+NODE_DISPLAY_NAME_MAPPINGS['StemStudioDialogueRepair'] = 'Stem Studio - Dialogue Repair'
+register_repair()

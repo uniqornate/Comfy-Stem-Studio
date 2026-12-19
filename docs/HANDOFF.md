@@ -14,6 +14,9 @@ changes before registering or editing work.
 
 | Work | Status | Owner | Scope | Next |
 |---|---|---|---|---|
+| W-20261219-03 | WAITING_USER | Codex | v0.12.49 builds, MCP tools and Dialogue Repair shortcut. | Check a local end-to-end job after updating ComfyUI. |
+| W-20261219-02 | WAITING_USER | Codex | Dialogue Repair, per-mode downloads and A/B listening. | Verify interaction and H3 after restarting ComfyUI. |
+| W-20261219-01 | WAITING_USER | Codex | Joined long video-guided MMAudio Brush regions with bounded windows and adaptive fades. | Check one long Brush take in the UI after a ComfyUI restart. |
 | W-20261104-68 | DONE | Codex | Removed the desktop development launcher run.bat from the repository. | No runtime action; use the package scripts for releases. |
 | W-20261104-67 | WAITING_USER | Codex | Windows v0.12.48 setup and core installers built and published as a GitHub Release; offline checks passed. | User installs Setup.exe and checks model selection, download and connection on their machine. |
 | W-20261104-66 | DONE | Codex | Desktop model setup source published to origin/main at eab0208. | Release followed in W-20261104-67. |
@@ -87,6 +90,30 @@ changes before registering or editing work.
 1. User installs the published v0.12.48 Setup.exe and checks model selection, model download and connection with their local ComfyUI.
 
 ## CHRONOLOGICAL LOG
+
+### W-20261219-03: Local MCP and Dialogue Repair discovery
+
+Codex / GPT-6, OpenAI, Codex desktop, 2026-12-19T03:42:26+03:00
+
+- Prepared v0.12.49 with 13 local MCP tools in comfy_nodes/StemStudio/stem_studio_mcp.py, client examples in docs/MCP.md and a Dialogue Repair entry with a New badge in src/main.tsx and src/dialogue-repair.css. Includes the preceding repair and long Brush work.
+- Offline build and 241 JavaScript, 40 Python and 6 MCP tests passed. test/mcp_offline.py uses a real stdio client and a mock ComfyUI transport. Checked 66 relative imports in the packaged ASAR and eight embedded setup resources. The MCP script matches the unpacked desktop resources.
+- Next: confirm a local repair, collection and video export from an MCP client, then compare both takes in the UI. No live UI, GPU job or third-party client was exercised for this release.
+
+### W-20261219-02: Dialogue Repair
+
+Codex / GPT-6, OpenAI, Codex desktop, 2026-12-19T03:06:33+03:00
+
+- Added source and channel repair, per-mode downloads, original and repaired takes, and A/B switching in src/DialogueRepair.tsx, src/dialogue-repair.mjs, src/main.tsx and src/StemTimeline.tsx. Backend files include comfy_nodes/StemStudio/dialogue_repair.py, repair_models.py and repair_worker.py. See docs/MODELS.md.
+- Source build and 241 JS and 40 Python tests passed, including test/dialogue-repair.test.mjs and test/dialogue_repair_test.py. Offline checks with local weights covered Restore on 30.19 s of audio and Preserve on a 4 s selection. The NodePack web build was copied to the local custom node. No packaging or push.
+- Next: restart ComfyUI, check downloads and A/B playback in both interfaces and test the experimental H3 graph with a short line. No live UI or integrated H3 run yet.
+
+### W-20261219-01: Long MMAudio video selections
+
+Codex / GPT-6, OpenAI, Codex desktop, 2026-12-19T02:08:37+03:00
+
+- Routed video-guided Brush regions over 12 s to a sequential sampler in comfy_nodes/StemStudio/long_mmaudio.py, registered in comfy_nodes/StemStudio/__init__.py. Kept short and text-only behavior. A single restored result goes to the timeline. No package or publication.
+- Desktop build and 236 JS tests passed. Three numerical tests in test/long_mmaudio_test.py passed. The shared sampler ran locally with the installed weights on a 30.187 s clip. Five windows made one 1,331,232-sample output at 44.1 kHz. UI playback and subjective continuity have not been checked.
+- Next: after restarting ComfyUI, check a long selection in Brush with video guidance, its start offset, and the joins by ear.
 
 ### W-20261104-68: Remove development launcher from desktop repository
 

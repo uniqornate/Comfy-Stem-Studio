@@ -30,6 +30,8 @@ import { ProjectPreview } from './ProjectPreview';
 import { pageZoom } from './page-zoom.mjs';
 import { startTracker, sampleTracker, finishTracker, readUsage, remember, type Tracker, type Usage } from './usage.mjs';
 import { BatchPanel } from './BatchPanel';
+import { repairSection } from './dialogue-repair.mjs';
+import { DialogueRepair, type RepairRegion } from './DialogueRepair';
 import { BrushModal } from './BrushModal';
 import { clampFloat, resizeFloat } from './float-geometry.mjs';
 import { helpKeyApplies, playbackKeyApplies } from './keys.mjs';
@@ -120,6 +122,7 @@ function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [panelTab, setPanelTab] = useState<'single' | 'batch'>(() => { try { return localStorage.getItem('separatorTab') === 'batch' ? 'batch' : 'single'; } catch { return 'single'; } });
   useEffect(() => { try { localStorage.setItem('separatorTab', panelTab); } catch {} }, [panelTab]);
+  const [repairRegion, setRepairRegion] = useState<RepairRegion | null>(null);
   const [brushRegion, setBrushRegion] = useState<{ start: number; end: number } | null>(null);
   const [previewMenu, setPreviewMenu] = useState<{ x: number; y: number } | null>(null);
   const previewRef = useRef<HTMLElement>(null);
@@ -257,7 +260,7 @@ function App() {
     pendingTransport.current = value.view.transport || { position: 0, duration: 0, selection: null, loopLocked: false };
     setProject(value.info); setProjectName(value.info.name); setSource(value.source); setRuns(value.runs); setJob(value.job);
     setSelectedRun(value.runs.find(run => run.runId === value.view.selectedRun)?.runId || value.runs.at(-1)?.runId || '');
-    setMediaError(false); setDetailRequest(null); setDetailOpen(false);
+    setMediaError(false); setRepairRegion(null); setDetailRequest(null); setDetailOpen(false);
     const prefs = preferences(JSON.stringify(value.view));
     setModel(prefs.model); setActiveOperation(prefs.activeOperation); setTarget(prefs.target);
     setSAMVariant(value.view.samVariant === 'large-tv' ? 'large-tv' : 'small-tv');
@@ -316,6 +319,7 @@ function App() {
       else if (value?.info) { setProject(value.info); setProjectName(value.info.name); }
       setRecent(await window.desktop.recentProjects());
       if (action === 'delete') setProjectDelete(null);
+      if (value && 'runs' in value) return value;
     } catch (cause) { setError(String(cause)); }
     finally { switching.current = false; setProjectBusy(false); }
   }
@@ -377,6 +381,7 @@ function App() {
     if (!done.runId || !done.stems.length) return;
     const kept = done.stems.filter(stem => !hiddenStemIds.current.has(stem.id));
     if (!kept.length) return;
+    if (kept.some(stem => stem.kind === 'repair' && !runs.some(run => run.stems.some(old => old.id === stem.id)))) recordHistory();
     if (done.rootRunId) {
       setRuns(values => values.map(value => value.runId === done.rootRunId ? { ...value, stems: [...value.stems, ...kept.filter(stem => !value.stems.some(existing => existing.id === stem.id))] } : value));
     } else {
@@ -447,6 +452,19 @@ function App() {
       if (mode === 'stems') setJob(await window.desktop.separateStems(profile, request.stem.url, { ...base, mode: 'stems', model: separator || 'mrx' }));
       else if (mode === 'guidesep') setJob(await window.desktop.separateStems(profile, request.stem.url, { ...base, mode: 'guidesep', target: chosen, referenceUrl: (referenceAudio || reference)?.url, referenceOffset }));
       else setJob(await window.desktop.separateStems(profile, request.stem.url, { ...base, mode, samModel: mode === 'sam' ? samVariant : undefined, target: chosen, threshold: 0.1, autoThreshold: mode === 'uss', ...(mode === 'sam' && guidance ? { sam: guidance, videoUrl: source?.url } : {}) }));
+    } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+  }
+  async function runRepair(repair: import('./types').RepairOptions) {
+    if (!canSeparate || !window.desktop || !repairRegion || !source) return;
+    const stem = repairRegion.stem;
+    if (stem && (!activeId || !shownStems.some(s => s.id === stem.id))) return;
+    transport.pause(); setRepairRegion(null); setError(''); setSaveNotice('');
+    usageKey.current = `repair-${repair.mode}`;
+    try {
+      setJob(await window.desktop.separateStems(profile, stem?.url || source.url, {
+        mode: 'repair', repair, videoUrl: repair.mode === 'regenerate' ? source.url : undefined,
+        ...(stem ? { parentId: stem.id, rootRunId: activeId, ...repairSection(stem, timelines.current[activeId]?.edits?.[stem.id], repair) } : {}),
+      }));
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
   }
   function details(stem: Stem, start: number, end: number, picker: boolean) {
@@ -577,6 +595,31 @@ function App() {
     try { const path = await window.desktop?.chooseInstallation(); if (path) setProfile(p => ({ ...p, installation: path })); }
     catch (cause) { setError(String(cause)); }
   }
+  const [repairAfterImport, setRepairAfterImport] = useState<string | null>(null);
+  useEffect(() => {
+    if (!repairAfterImport || projectBusy) return;
+    if (source?.url !== repairAfterImport || mediaError) { setRepairAfterImport(null); return; }
+    if (!playback.duration) return;
+    setRepairAfterImport(null);
+    if (!connected || !engine?.ready) { setSettings(true); return; }
+    setRepairRegion({ start: 0, end: playback.duration, selected: false });
+  }, [repairAfterImport, source?.url, playback.duration, projectBusy, connected, engine?.ready, mediaError]);
+  async function openSourceRepair() {
+    if (!source || source.missing || mediaError) {
+      setError('');
+      try {
+        const next = await window.desktop?.openVideo();
+        if (next) {
+          const loaded = await projectAction('source', next);
+          if (loaded?.source) setRepairAfterImport(loaded.source.url);
+        }
+      } catch (cause) { setError(String(cause)); }
+      return;
+    }
+    if (!connected || !engine?.ready) { setSettings(true); return; }
+    const range = playback.selection;
+    setRepairRegion({ start: range?.start ?? 0, end: range?.end ?? playback.duration, selected: !!range });
+  }
   async function openVideo() {
     setError('');
     try { const next = await window.desktop?.openVideo(); if (next) await projectAction('source', next); } catch (cause) { setError(String(cause)); }
@@ -594,6 +637,13 @@ function App() {
           <div className="panel-heading"><h2>Separator</h2><div className="mode-tabs" role="tablist" aria-label="Separator mode"><button role="tab" aria-selected={panelTab === 'single'} className={panelTab === 'single' ? 'is-selected' : ''} onClick={() => setPanelTab('single')}>Single</button><button role="tab" aria-selected={panelTab === 'batch'} className={panelTab === 'batch' ? 'is-selected' : ''} disabled={!window.desktop} onClick={() => setPanelTab('batch')}>Batch</button></div><JobProgress job={job}/></div>
           <div className="control-content" tabIndex={0} aria-label="Separator controls">
             {panelTab === 'single' && <button className="source-card" onClick={openVideo} disabled={jobBusy || videoExporting || projectBusy || !project}><span className="source-icon"><Clapperboard size={17}/></span><span className="source-description"><strong>{source ? source.name : 'Add video or audio'}</strong><small>{source ? source.missing ? 'Missing video · relink in Projects' : `${(source.size / 1048576).toFixed(1)} MiB` : 'MP4, MOV, MKV, MP3, WAV, FLAC and more'}</small></span><Plus size={15}/></button>}
+            {panelTab === 'single' && <button className="repair-source" type="button"
+              disabled={jobBusy || videoExporting || projectBusy || !project || (!!source && !source.missing && !playback.duration && !mediaError)}
+              onClick={() => void openSourceRepair()}>
+              <AudioLines size={18} aria-hidden="true"/>
+              <span><strong>Dialogue Repair</strong><small>{!source || source.missing ? 'Add media to restore speech' : mediaError ? 'Choose playable media' : !playback.duration ? 'Reading audio…' : !connected || !engine?.ready ? 'Check the audio engine' : playback.selection ? 'Restore speech in the selection' : 'Clear up speech and keep ambience'}</small></span>
+              <b>New</b>
+            </button>}
             <div className={`operation-section ${activeOperation === 'stems' ? 'is-selected' : ''}`} onFocusCapture={() => setActiveOperation('stems')} onPointerDownCapture={() => setActiveOperation('stems')}>
             <ModelPicker value={model} onChange={chooseModel} disabled={jobBusy} installed={{ mrx: engine?.models ? engine.models.includes('mrx') : undefined, bandit: engine?.models ? engine.models.includes('bandit') : undefined, sfc: engine?.models ? engine.models.includes('sfc') : undefined, sam: engine ? !!engine.sam : undefined, music6: engine ? musicReady : undefined, uss: engine ? !!engine.targets?.length : undefined }}/>
             {panelTab === 'single' ? <>
@@ -611,7 +661,7 @@ function App() {
           onPointerMove={event => { const drag = floatDrag.current; if (!drag) return; const zoom = pageZoom(), dx = (event.clientX - drag.x) / zoom, dy = (event.clientY - drag.y) / zoom; if (Math.abs(dx) + Math.abs(dy) > 3 / zoom) drag.moved = true; if (drag.moved) { const box = clampFloat({ ...floatSize, left: drag.left + dx, top: drag.top + dy }, { width: window.innerWidth / zoom, height: window.innerHeight / zoom }); setFloatPosition({ x: box.left, y: box.top }); } }}
           onPointerUp={event => { floatMoved.current = !!floatDrag.current?.moved; floatDrag.current = null; if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }} onPointerCancel={() => { floatDrag.current = null; }} onLostPointerCapture={() => { floatDrag.current = null; }}>{timelineExpanded && !previewFullscreen && ['n','s','e','w','nw','ne','sw','se'].map(edge => <div key={edge} className={`floating-edge floating-edge-${edge}`} onClick={event => event.stopPropagation()} onPointerDown={event => { event.preventDefault();event.stopPropagation();floatResize.current={edge,x:event.clientX,y:event.clientY,...floatSize,left:floatPosition.x,top:floatPosition.y};event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={resizeFloatBox} onPointerUp={event => {event.stopPropagation();floatResize.current=null;if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId);}} onPointerCancel={() => {floatResize.current=null;}} onLostPointerCapture={() => {floatResize.current=null;}}/>)}<div className="panel-heading"><h2>Preview</h2></div><div className={`preview-stage ${source ? 'has-source' : ''}`}>{source && !source.missing ? <><video ref={setVideo} key={source.url} src={source.url} onLoadedMetadata={event => setVideoRatio(event.currentTarget.videoWidth / event.currentTarget.videoHeight || 16 / 9)} onClick={() => { if (!timelineExpanded) void transport.toggle(); }} onError={() => setMediaError(true)}/>{sourceIsAudio && <div className="audio-badge"><AudioLines size={34}/><span>{source.name}</span></div>}{mediaError && <p className="video-error">Unsupported preview codec. Try an H.264 MP4 or a common audio format.</p>}</> : <div className="empty-preview"><button className="secondary-button" onClick={openVideo}><Plus size={16}/> Open video or audio</button></div>}</div><PreviewFooter transport={transport} playback={playback}/>{previewFullscreen && previewActions}</section>
       </div>
-      <StemTimeline backdrop={timelineExpanded && source && !sourceIsAudio ? { on: previewBackdrop, toggle: () => setPreviewBackdrop(value => !value), opacity: backdropOpacity, preview: value => { (document.querySelector('.preview-panel.is-backdrop') as HTMLElement | null)?.style.setProperty('opacity', String(value)); }, change: setBackdropOpacity } : null} pending={jobBusy ? { message: job.message, progress: typeof job.progress === 'number' ? job.progress : null, eta: typeof job.eta === 'number' ? job.eta : null } : null} renameChannel={renameChannel} deleteChannels={deleteChannels} detachDetails={detachDetails} historyState={historyState} recordHistory={recordHistory} travelHistory={travelHistory} brushAvailable={!!source && !!connected && !!engine?.ready && !jobBusy && !projectBusy} onBrush={region => setBrushRegion(region)} closeTake={closeTake} key={`${project?.id || "scratch"}:${currentRun?.runId || "empty"}`} initialView={timelines.current[currentRun?.runId || ""]} onViewChange={rememberTimeline} details={details} detailBusy={jobBusy || !canSeparate} detailAvailable={!!engine?.detailRange} expanded={timelineExpanded} toggleExpanded={() => setTimelineExpanded(value => !value)} resize={resizeWorkspace} resetSize={() => setWorkspaceShare(0.46)} workspaceHeight={topHeight} resizeBounds={{ min: workspaceTop(workspaceAvailable, 0), max: workspaceTop(workspaceAvailable, Infinity) }} stems={shownStems} save={saveStems} takes={runs.map(run => ({ id: run.runId!, label: modelNames[run.model || ''] || run.model || 'Take' }))} selectedTake={currentRun?.runId || ''} selectTake={pickRun} freshIds={fresh} externalPreview={externalPreview} bringPreviewBack={() => void bringPreviewBack()} useAsReference={makeReference} exportMixFile={exportMixFile} sourceName={source?.name.replace(/\.[^.]+$/, '') || 'mix'} canExportVideo={!!source && !sourceIsAudio} exporting={exporting || videoExporting} exportVideo={mix => { exportMix.current = mix; setExportState({ phase: 'idle', progress: 0, message: '' }); setError(''); setExportOpen(true); }} independent={(currentRun?.model || job.model) === 'USS · All'} transport={transport} playback={playback}/>
+      <StemTimeline backdrop={timelineExpanded && source && !sourceIsAudio ? { on: previewBackdrop, toggle: () => setPreviewBackdrop(value => !value), opacity: backdropOpacity, preview: value => { (document.querySelector('.preview-panel.is-backdrop') as HTMLElement | null)?.style.setProperty('opacity', String(value)); }, change: setBackdropOpacity } : null} pending={jobBusy ? { message: job.message, progress: typeof job.progress === 'number' ? job.progress : null, eta: typeof job.eta === 'number' ? job.eta : null } : null} renameChannel={renameChannel} deleteChannels={deleteChannels} detachDetails={detachDetails} historyState={historyState} recordHistory={recordHistory} travelHistory={travelHistory} brushAvailable={!!source && !!connected && !!engine?.ready && !jobBusy && !projectBusy} onBrush={region => setBrushRegion(region)} closeTake={closeTake} key={`${project?.id || "scratch"}:${currentRun?.runId || "empty"}`} initialView={timelines.current[currentRun?.runId || ""]} onViewChange={rememberTimeline} onRepair={(stem, start, end, selected) => setRepairRegion({ stem, start: selected ? start : stem.start ?? start, end: selected ? end : stem.end ?? end, selected })} details={details} detailBusy={jobBusy || !canSeparate} detailAvailable={!!engine?.detailRange} expanded={timelineExpanded} toggleExpanded={() => setTimelineExpanded(value => !value)} resize={resizeWorkspace} resetSize={() => setWorkspaceShare(0.46)} workspaceHeight={topHeight} resizeBounds={{ min: workspaceTop(workspaceAvailable, 0), max: workspaceTop(workspaceAvailable, Infinity) }} stems={shownStems} save={saveStems} takes={runs.map(run => ({ id: run.runId!, label: modelNames[run.model || ''] || run.model || 'Take' }))} selectedTake={currentRun?.runId || ''} selectTake={pickRun} freshIds={fresh} externalPreview={externalPreview} bringPreviewBack={() => void bringPreviewBack()} useAsReference={makeReference} exportMixFile={exportMixFile} sourceName={source?.name.replace(/\.[^.]+$/, '') || 'mix'} canExportVideo={!!source && !sourceIsAudio} exporting={exporting || videoExporting} exportVideo={mix => { exportMix.current = mix; setExportState({ phase: 'idle', progress: 0, message: '' }); setError(''); setExportOpen(true); }} independent={(currentRun?.model || job.model) === 'USS · All'} transport={transport} playback={playback}/>
       {playback.error && <p className="error-banner" role="alert">{playback.error}</p>}
       {saveNotice && !settings && <p className="save-notice" role="status" onClick={() => setSaveNotice('')} data-tip="Click to dismiss"><Check size={14}/>{saveNotice}</p>}
       {error && !settings && <p className="error-banner" role="alert">{error}</p>}
@@ -628,6 +678,8 @@ function App() {
     {modelModal === 'music' && <ModelModal icon={<Music4 size={15}/>} title="HTDemucs · six music stems" close={() => setModelModal(null)} note={!source ? 'Open a source first' : musicReady ? 'Splits the whole source into six channels' : 'Download the music model first'} runLabel="Separate music" runDisabled={!canSeparate || !modelReady} run={() => { setModelModal(null); void separate(); }}>
       <MusicPanel engine={engine} profile={profile} refreshEngine={refreshEngine}/>
     </ModelModal>}
+    {repairRegion && <DialogueRepair profile={profile} region={repairRegion} hasVideo={!!source && !sourceIsAudio}
+      duration={playback.duration} busy={!canSeparate} close={() => setRepairRegion(null)} run={repair => void runRepair(repair)}/>}
     {brushRegion && <BrushModal region={brushRegion} engine={engine} profile={profile} busy={jobBusy || !canSeparate} close={() => { setBrushRegion(null); transport.clearSelection(); }} hasVideo={!!source && !sourceIsAudio} refreshEngine={refreshEngine} run={(prompt, choice) => void runBrush(prompt, choice)}/>}
     {!previewFullscreen && previewActions}
     <Grain/>

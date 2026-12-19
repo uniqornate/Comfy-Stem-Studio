@@ -1,6 +1,6 @@
 {
   "name": "stem-studio",
-  "version": "0.12.48",
+  "version": "0.12.49",
   "private": true,
   "description": "Local video soundtrack cleanup powered by ComfyUI",
   "author": "Stem Studio contributors",
@@ -43,11 +43,15 @@
       },
       {
         "from": "comfy_nodes",
-        "to": "comfy_nodes"
+        "to": "comfy_nodes",
+        "filter": ["**/*", "!**/__pycache__/**", "!**/*.pyc"]
       }
     ],
     "files": [
       "src/clip-edits.mjs",
+      "src/channel-groups.mjs",
+      "src/detail-groups.mjs",
+      "src/dialogue-repair.mjs",
       "src/sam-guidance.mjs",
       "setup/quiet-process.mjs",
       "setup/download-verified.mjs",

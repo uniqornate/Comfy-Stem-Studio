@@ -43,6 +43,13 @@ export function mmaudioGraph(brush) {
   };
   if (brush.video) {
     graph['6'] = { class_type: 'LoadVideo', inputs: { file: '' } };
+    if (brush.seconds > MMAUDIO_MAX_SECONDS) {
+      graph['7'] = { class_type: 'StemStudioMMAudioLong', inputs: {
+        video: ['6', 0], mmaudio_model: ['20', 0], feature_utils: ['21', 0],
+        prompt: brush.prompt, seed: brush.seed, duration: brush.seconds, start_seconds: brush.start,
+      } };
+      return graph;
+    }
     graph['22'] = { class_type: 'StemStudioVideoClip', inputs: { video: ['6', 0], start_seconds: brush.start, seconds: brush.seconds } };
     graph['7'].inputs.images = ['22', 0];
   }

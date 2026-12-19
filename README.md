@@ -4,6 +4,17 @@ Desktop workspace for separating a video's soundtrack into editable stems with y
 
 Download the latest installers from [Releases](https://github.com/uniqornate/Comfy-Stem-Studio/releases): `Stem-Studio-Setup.exe` (recommended, unified setup) or `Stem-Studio-Core.exe` (app only). Builds are unsigned and Windows only.
 
+## New in Stem Studio
+
+- **Dialogue Repair** is under the source card in **Separator > Single**. Open it to add media or use **Repair dialogue** on a channel. Choose Restore, Preserve or experimental MiniMax H3, download missing files on demand, then switch between original and repaired takes. [Model details](docs/MODELS.md#dialogue-repair)
+- **Long video-guided Brush** joins overlapping MMAudio sections automatically into one take. Text-only MMAudio still supports up to 12 seconds.
+- **MCP** lets local agents separate stems, repair speech, extract sounds, add video-guided audio and export media. [Connect an MCP client](docs/MCP.md)
+- [Watch the Stem Studio deep dive](https://youtu.be/KtZDg6Ej4LY)
+
+### Support development
+
+Optional donations on Solana (SOL) · `FRZE4duhe8GoZ265JHWbFo1n9ScXTcru9Pzp68H4aE6i`
+
 ## Features
 
 - Import a video or an audio file and separate dialogue, music and effects with **MERL MRX (default)**, BandIt v2 or SFC-Locoformer. Pick the model from the icon tiles; hover for its full name and license note.

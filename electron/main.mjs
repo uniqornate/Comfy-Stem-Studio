@@ -112,6 +112,16 @@ app.whenReady().then(async () => {
   handle('sam:prepare', (profile, token, variant) => { if (separation.active) throw Error('Wait for separation to finish first.'); return samManager.start(sanitize(profile), token, variant); });
   handle('sam:cancel', () => samManager.cancel());
   guidesepManager = new GuideSepManager(join(app.getPath('userData'), 'guidesep'), app.isPackaged ? join(process.resourcesPath, 'setup', 'prepare-guidesep.py') : join(here, '../setup/prepare-guidesep.py'));
+  handle('repair:models', async (profile, request) => {
+    const url = new URL(sanitize(profile).comfyUrl);
+    if (!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) throw Error('Prepare Dialogue Repair on the local ComfyUI machine.');
+    const result = await fetch(normalizeEndpoint(url.href) + '/stemstudio/repair', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request),
+      redirect: 'error', signal: AbortSignal.timeout(10000),
+    });
+    if (!result.ok) throw Error('Update the Stem Studio integration and restart ComfyUI for Dialogue Repair.');
+    return result.json();
+  });
   handle('guidesep:status', profile => guidesepManager.status(sanitize(profile)));
   handle('guidesep:prepare', profile => { if (separation.active) throw Error('Wait for separation to finish first.'); if (samManager.active) throw Error('Wait for SAM preparation to finish first.'); return guidesepManager.start(sanitize(profile)); });
   handle('guidesep:cancel', () => guidesepManager.cancel());
@@ -232,7 +242,7 @@ app.whenReady().then(async () => {
     }
     if (options?.parentId && separation.output(options.parentId).path !== source) throw Error('The selected parent channel does not match its audio.');
     let samVideoPath;
-    if ((options?.mode === 'sam' && options.sam?.visual) || (options?.mode === 'brush' && options.brush?.video)) {
+    if ((options?.mode === 'sam' && options.sam?.visual) || (options?.mode === 'brush' && options.brush?.video) || (options?.mode === 'repair' && options.repair?.mode === 'regenerate')) {
       try { const url = new URL(options.videoUrl); if (url.protocol === 'app-media:' && url.hostname === 'source') samVideoPath = sources.get(url.pathname.slice(1)); } catch {}
       if (!samVideoPath) throw Error('Choose the original video for visual guidance.');
     }
