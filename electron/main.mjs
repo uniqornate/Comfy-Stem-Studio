@@ -10,7 +10,7 @@ import { SAMManager } from './sam-manager.mjs';
 import { GuideSepManager } from './guidesep-manager.mjs';
 import { BatchRunner, safeName } from './batch.mjs';
 import { BrushModelManager } from './brush-manager.mjs';
-import { MUSIC_FILES, musicFolder } from './music.mjs';
+import { MUSIC_SPECS, musicSpec, musicFolder } from './music.mjs';
 import { brushFiles } from './brush.mjs';
 import { MMAudioManager } from './mmaudio-manager.mjs';
 import { PreviewWindow } from './preview-window.mjs';
@@ -62,7 +62,14 @@ app.whenReady().then(async () => {
   const previewWindow = new PreviewWindow(() => window, () => { if (window && !window.isDestroyed()) window.webContents.send('preview:closed'); });
   previewWindow.register();
   const brushOf = model => { const manager = brushModels[model ?? 'small']; if (!manager) throw Error('Unknown sound model.'); return manager; };
-  const musicModel = new BrushModelManager({ files: MUSIC_FILES, folderFor: musicFolder, label: 'The music model', doneMessage: 'Music model ready. Check the engine again; ComfyUI needs no restart if the integration is already updated.' });
+  const musicModels = new Map(Object.entries(MUSIC_SPECS).map(([id, spec]) => [id, new BrushModelManager({
+    files: spec.files, folderFor: profile => musicFolder(profile, id), label: spec.files[0].name,
+    doneMessage: 'Music model ready. Check the engine again if the model is not listed.',
+  })]));
+  function musicManager(id = 'music6') {
+    if (!musicModels.has(id)) throw Error('Unknown music separator.');
+    return musicModels.get(id);
+  }
   audioRenderer = new AudioRenderer(join(app.getPath('userData'), 'edited-audio'));
   const projects = new Projects(app.getPath('userData'), separation, sources, expose);
   const assertExportTarget = async target => {
@@ -180,7 +187,7 @@ app.whenReady().then(async () => {
     if (files.some(file => !file.path)) throw Error('One of the chosen files is no longer available. Choose the files again.');
     let job, tag;
     if (options.mode === 'stems') { if (!['mrx', 'bandit', 'sfc'].includes(options.model)) throw Error('Unknown model.'); job = () => ({ mode: 'stems', model: options.model }); tag = options.model; }
-    else if (options.mode === 'music') { job = () => ({ mode: 'music' }); tag = 'music'; }
+    else if (options.mode === 'music') { musicSpec(options.musicModel); job = () => ({ mode: 'music', musicModel: options.musicModel }); tag = options.musicModel || 'music'; }
     else if (options.mode === 'uss') {
       const target = typeof options.target === 'string' ? options.target.trim() : '';
       if (!target || target.length > 200) throw Error('Choose a USS sound first.');
@@ -209,9 +216,9 @@ app.whenReady().then(async () => {
   handle('mmaudio:status', profile => mmaudio.status(sanitize(profile)));
   handle('mmaudio:prepare', profile => { if (separation.active) throw Error('Wait for the current job to finish first.'); return mmaudio.start(sanitize(profile)); });
   handle('mmaudio:cancel', () => mmaudio.cancel());
-  handle('music:status', profile => musicModel.status(sanitize(profile)));
-  handle('music:prepare', profile => { if (separation.active) throw Error('Wait for the current job to finish first.'); return musicModel.start(sanitize(profile)); });
-  handle('music:cancel', () => musicModel.cancel());
+  handle('music:status', (profile, id) => musicManager(id).status(sanitize(profile)));
+  handle('music:prepare', (profile, id) => { if (separation.active) throw Error('Wait for the current job to finish first.'); return musicManager(id).start(sanitize(profile)); });
+  handle('music:cancel', id => musicManager(id).cancel());
   handle('batch:status', () => batch.snapshot());
   handle('batch:cancel', () => { batch.cancel(); return batch.snapshot(); });
   handle('mix:export', async (profile, options) => {
@@ -332,7 +339,7 @@ app.whenReady().then(async () => {
   window.webContents.on('render-process-gone', () => { rendererGone = true; });
   window.webContents.on('did-finish-load', () => { rendererGone = false; });
   window.setMenuBarVisibility(false); // Alt is used by the app and must not reveal a menu bar.
-  window.webContents.setWindowOpenHandler(({ url }) => { if (['https://huggingface.co/facebook/sam-audio-small-tv', 'https://huggingface.co/facebook/sam-audio-large-tv', 'https://huggingface.co/settings/tokens', 'https://huggingface.co/YutongCooper/GuideSep-v1', 'https://huggingface.co/facebook/pe-av-large', 'https://github.com/facebookresearch/sam-audio/blob/main/LICENSE'].includes(url)) void shell.openExternal(url); return { action: 'deny' }; });
+  window.webContents.setWindowOpenHandler(({ url }) => { if (['https://huggingface.co/facebook/DeFormer', 'https://huggingface.co/facebook/sam-audio-small-tv', 'https://huggingface.co/facebook/sam-audio-large-tv', 'https://huggingface.co/settings/tokens', 'https://huggingface.co/YutongCooper/GuideSep-v1', 'https://huggingface.co/facebook/pe-av-large', 'https://github.com/facebookresearch/sam-audio/blob/main/LICENSE'].includes(url)) void shell.openExternal(url); return { action: 'deny' }; });
   window.webContents.on('will-navigate', event => event.preventDefault());
   if (!app.isPackaged && process.argv.includes('--dev')) window.loadURL('http://127.0.0.1:5173');
   else window.loadFile(join(here, '../dist/index.html'));

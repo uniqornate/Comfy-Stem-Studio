@@ -14,6 +14,7 @@ changes before registering or editing work.
 
 | Work | Status | Owner | Scope | Next |
 |---|---|---|---|---|
+| W-20261221-01 | WAITING_USER | Codex | v0.12.50 DeFormer M/S music separation passed offline checks. | Verify a 12-track split after updating and restarting ComfyUI. |
 | W-20261219-03 | WAITING_USER | Codex | v0.12.49 builds, MCP tools and Dialogue Repair shortcut. | Check a local end-to-end job after updating ComfyUI. |
 | W-20261219-02 | WAITING_USER | Codex | Dialogue Repair, per-mode downloads and A/B listening. | Verify interaction and H3 after restarting ComfyUI. |
 | W-20261219-01 | WAITING_USER | Codex | Joined long video-guided MMAudio Brush regions with bounded windows and adaptive fades. | Check one long Brush take in the UI after a ComfyUI restart. |
@@ -90,6 +91,15 @@ changes before registering or editing work.
 1. User installs the published v0.12.48 Setup.exe and checks model selection, model download and connection with their local ComfyUI.
 
 ## CHRONOLOGICAL LOG
+
+### W-20261221-01: DeFormer music separation
+
+Codex / GPT-6, OpenAI, Codex desktop, 2026-12-21T01:49:48+03:00
+
+- Added the 12-Stem music option with independent M and S downloads, license notice, checkpoint validation, project selection, batch output and MCP support in v0.12.50 source.
+- Offline build and tests passed (244 Node, 32 Python, 6 MCP). Synthetic inputs cover windowing, duration, output mapping and error paths. No live playback, model inference or installer release.
+- Artifacts include src/MusicPanel.tsx, comfy_nodes/StemStudio/deformer_nodes.py, comfy_nodes/StemStudio/vendor_extra/deformer/, comfy_nodes/StemStudio/stem_studio_mcp.py, docs/MODELS.md, test/deformer_test.py, electron/music.mjs, build/bootstrap/Setup.xaml, setup/models.json.
+- Next action for the user after updating and restarting ComfyUI is to verify a 12-track split on a music clip.
 
 ### W-20261219-03: Local MCP and Dialogue Repair discovery
 

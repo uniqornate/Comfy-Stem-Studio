@@ -22,6 +22,7 @@ import { MODELS, modelName } from './models.mjs';
 import { SAMPrepare, SAMVariantSwitch, useSAMStatus } from './SAMPrepare';
 import { SAMGuidanceEditor } from './SAMGuidanceEditor';
 import { MusicPanel } from './MusicPanel';
+import type { MusicModel } from './types';
 import { JobProgress } from './JobProgress';
 import { TargetPicker } from './TargetPicker';
 import { normalizeGuidance } from './sam-guidance.mjs';
@@ -107,6 +108,7 @@ function App() {
   const [exporting, setExporting] = useState(false);
   const [activeOperation, setActiveOperation] = useState<'stems' | 'uss'>(remembered.activeOperation);
   const [model, setModel] = useState(remembered.model);
+  const [deformerChoice, setDeformerChoice] = useState<Exclude<MusicModel, 'music6'> | null>(null);
   const [runs, setRuns] = useState<StemJob[]>([]);
   const [selectedRun, setSelectedRun] = useState('');
   const [detailRequest, setDetailRequest] = useState<DetailRequest | null>(null);
@@ -263,6 +265,7 @@ function App() {
     setMediaError(false); setRepairRegion(null); setDetailRequest(null); setDetailOpen(false);
     const prefs = preferences(JSON.stringify(value.view));
     setModel(prefs.model); setActiveOperation(prefs.activeOperation); setTarget(prefs.target);
+    setDeformerChoice(value.view.deformerChoice === 'deformer_m' || value.view.deformerChoice === 'deformer_s' ? value.view.deformerChoice : null);
     setSAMVariant(value.view.samVariant === 'large-tv' ? 'large-tv' : 'small-tv');
     setDetailMode(value.view.detailMode === 'sam' ? 'sam' : 'uss'); setLastGuidance(value.view.lastGuidance);
     const detail = value.view.detailRequest, restoredStem = value.runs.flatMap(run => run.stems).find(stem => stem.id === detail?.stem.id);
@@ -283,7 +286,7 @@ function App() {
   useEffect(() => {
     if (pendingTransport.current && (!source?.url || video?.getAttribute('src') === source.url)) { transport.restore(pendingTransport.current); pendingTransport.current = null; }
   }, [project?.id, video, source?.url, transport]);
-  session.current = project ? { projectId: project.id, runs, view: { selectedRun, hiddenStemIds: [...hiddenStemIds.current], model, activeOperation, target, detailMode, samVariant, lastGuidance, detailRequest, layoutZoom, workspaceShare, timelineExpanded, floatPosition, floatSize, exportMode, transport: pendingTransport.current || transport.snapshot(), timelines: timelines.current } } : null;
+  session.current = project ? { projectId: project.id, runs, view: { selectedRun, hiddenStemIds: [...hiddenStemIds.current], model, activeOperation, target, detailMode, samVariant, deformerChoice: deformerChoice ?? undefined, lastGuidance, detailRequest, layoutZoom, workspaceShare, timelineExpanded, floatPosition, floatSize, exportMode, transport: pendingTransport.current || transport.snapshot(), timelines: timelines.current } } : null;
   const rememberTimeline = useCallback((value: TimelineView) => { if (selectedRun) timelines.current[selectedRun] = value; }, [selectedRun]);
   const currentPayload = (): ProjectPayload | null => session.current ? { ...session.current, view: { ...session.current.view, transport: pendingTransport.current || transport.snapshot(), timelines: { ...timelines.current } } } : null;
   const savedTransport = useRef<ProjectPayload['view']['transport'] | null>(null);
@@ -419,16 +422,20 @@ function App() {
   let sourceGuidanceError = '';
   if (modelKind === 'prompt') { try { if (!sourceGuidance.visualOnly && !sourceGuidance.description?.trim()) throw Error('Describe the sound you want, or draw a visual target.'); normalizeGuidance(sourceGuidance, wholeRange); } catch (cause) { sourceGuidanceError = cause instanceof Error ? cause.message : String(cause); } }
   const samReady = !!engine?.sam && !!engine?.samPrompts && !!sam?.ready;
-  const musicReady = !!engine?.music && !!engine?.musicModel;
+  const deformer = model === 'deformer';
+  const deformerId = deformerChoice ?? (engine?.deformerModels?.length === 1 && engine.deformerModels[0] === 'deformer_s' ? 'deformer_s' : 'deformer_m');
+  const musicModel: MusicModel = deformer ? deformerId : 'music6';
+  const musicReady = deformer ? !!engine?.deformerModels?.includes(musicModel) : !!engine?.music && !!engine?.musicModel;
+  const musicLabel = deformer ? (musicModel === 'deformer_m' ? 'DeFormer-M · 12 stems' : 'DeFormer-S · 12 stems') : 'HTDemucs · six music stems';
   const ussReady = !!engine?.targets?.includes(target);
   const modelReady = modelKind === 'stems' || (modelKind === 'music' && musicReady) || (modelKind === 'uss' && ussReady) || (modelKind === 'prompt' && playback.duration > 0 && samReady && !sourceGuidanceError);
   const runLabel = modelKind === 'stems' ? 'Separate stems' : modelKind === 'music' ? 'Separate music' : modelKind === 'uss' && target === 'All' ? 'Extract all sounds' : 'Extract sound';
-  const setupName = modelKind === 'prompt' ? 'SAM' : modelKind === 'music' ? '6-stem' : 'USS';
+  const setupName = modelKind === 'prompt' ? 'SAM' : modelKind === 'music' ? (deformer ? 'DeFormer' : '6-stem') : 'USS';
   const modalFor = (kind?: string) => kind === 'prompt' ? 'sam' : kind === 'uss' ? 'uss' : kind === 'music' ? 'music' : null;
-  const separationHint = !source ? 'Choose a source first.' : !connected ? 'Check your ComfyUI and proxy connection first.' : !engine?.ready ? 'Audio engine is not ready. Check connection settings or retry setup.' : modelKind === 'prompt' ? (!samReady ? 'Prepare SAM Audio first.' : sourceGuidanceError || 'SAM Audio pulls the described sound from the whole source.') : modelKind === 'music' ? (!musicReady ? 'Download the music model first.' : 'Six stereo music stems. The original source stays untouched.') : modelKind === 'uss' ? (!ussReady ? 'USS models are not installed, or the integration is out of date.' : target === 'All' ? 'Every detected sound class becomes its own channel.' : `Pulls "${target}" out of the whole source.`) : 'Three mono stems. The original source stays untouched.';
+  const separationHint = !source ? 'Choose a source first.' : !connected ? 'Check your ComfyUI and proxy connection first.' : !engine?.ready ? 'Audio engine is not ready. Check connection settings or retry setup.' : modelKind === 'prompt' ? (!samReady ? 'Prepare SAM Audio first.' : sourceGuidanceError || 'SAM Audio pulls the described sound from the whole source.') : modelKind === 'music' ? (!musicReady ? 'Download the music model first.' : deformer ? 'Separate music into twelve stereo channels.' : 'Six stereo music stems. The original source stays untouched.') : modelKind === 'uss' ? (!ussReady ? 'USS models are not installed, or the integration is out of date.' : target === 'All' ? 'Every detected sound class becomes its own channel.' : `Pulls "${target}" out of the whole source.`) : 'Three mono stems. The original source stays untouched.';
   async function separate() {
     if (!window.desktop || !source || !canSeparate || !modelReady) return;
-    usageKey.current = modelKind === 'stems' ? model : modelKind === 'music' ? 'music6' : modelKind === 'uss' ? 'uss' : 'sam';
+    usageKey.current = modelKind === 'stems' ? model : modelKind === 'music' ? musicModel : modelKind === 'uss' ? 'uss' : 'sam';
     setError(''); setSaveNotice('');
     try {
       if (modelKind === 'prompt') {
@@ -437,7 +444,7 @@ function App() {
       } else if (modelKind === 'uss') {
         setJob(await window.desktop.separateStems(profile, source.url, { mode: 'uss', target, threshold: 0.1, autoThreshold: !!engine?.autoThreshold }));
       } else if (modelKind === 'music') {
-        setJob(await window.desktop.separateStems(profile, source.url, { mode: 'music' }));
+        setJob(await window.desktop.separateStems(profile, source.url, { mode: 'music', musicModel }));
       } else setJob(await window.desktop.separateStems(profile, source.url, { model, mode: 'stems' }));
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
   }
@@ -536,9 +543,9 @@ function App() {
     if (path) setSaveNotice(`Mix saved to ${path}`);
     return path;
   }
-  const batchOptions: BatchOptions | null = modelKind === 'stems' ? { mode: 'stems', model } : modelKind === 'music' ? { mode: 'music' } : modelKind === 'uss' ? { mode: 'uss', target, autoThreshold: !!engine?.autoThreshold } : sourceGuidance.description?.trim() ? { mode: 'sam', samModel: samVariant, target: sourceGuidance.description.trim() } : null;
+  const batchOptions: BatchOptions | null = modelKind === 'stems' ? { mode: 'stems', model } : modelKind === 'music' ? { mode: 'music', musicModel } : modelKind === 'uss' ? { mode: 'uss', target, autoThreshold: !!engine?.autoThreshold } : sourceGuidance.description?.trim() ? { mode: 'sam', samModel: samVariant, target: sourceGuidance.description.trim() } : null;
   const batchBlocked = !connected ? 'Check the ComfyUI connection first' : !engine?.ready ? 'The audio engine is not ready' : modelKind === 'stems' ? (engine.models?.includes(model) ? '' : 'This model is not installed') : modelKind === 'music' ? (musicReady ? '' : 'Download the music model first') : modelKind === 'uss' ? (ussReady ? '' : 'Choose an installed USS sound first') : (!samReady ? 'Prepare SAM Audio first' : !sourceGuidance.description?.trim() ? 'Describe the sound in the SAM options first' : '');
-  const batchLabel = modelKind === 'stems' ? modelName(model) || model : modelKind === 'music' ? 'HTDemucs · six music stems' : modelKind === 'uss' ? `USS · ${target === 'All' ? 'all detected sounds' : target}` : `SAM Audio · ${sourceGuidance.description?.trim() || 'no description yet'}`;
+  const batchLabel = modelKind === 'stems' ? modelName(model) || model : modelKind === 'music' ? musicLabel : modelKind === 'uss' ? `USS · ${target === 'All' ? 'all detected sounds' : target}` : `SAM Audio · ${sourceGuidance.description?.trim() || 'no description yet'}`;
   useEffect(() => {
     setSuggestion(null);
     if (!source || source.missing || !window.desktop || source.size > 80 * 1048576) return;
@@ -645,9 +652,9 @@ function App() {
               <b>New</b>
             </button>}
             <div className={`operation-section ${activeOperation === 'stems' ? 'is-selected' : ''}`} onFocusCapture={() => setActiveOperation('stems')} onPointerDownCapture={() => setActiveOperation('stems')}>
-            <ModelPicker value={model} onChange={chooseModel} disabled={jobBusy} installed={{ mrx: engine?.models ? engine.models.includes('mrx') : undefined, bandit: engine?.models ? engine.models.includes('bandit') : undefined, sfc: engine?.models ? engine.models.includes('sfc') : undefined, sam: engine ? !!engine.sam : undefined, music6: engine ? musicReady : undefined, uss: engine ? !!engine.targets?.length : undefined }}/>
+            <ModelPicker value={model} onChange={chooseModel} disabled={jobBusy} installed={{ mrx: engine?.models ? engine.models.includes('mrx') : undefined, bandit: engine?.models ? engine.models.includes('bandit') : undefined, sfc: engine?.models ? engine.models.includes('sfc') : undefined, sam: engine ? !!engine.sam : undefined, music6: engine ? !!engine.musicModel : undefined, deformer: engine ? !!engine.deformerModels?.length : undefined, uss: engine ? !!engine.targets?.length : undefined }}/>
             {panelTab === 'single' ? <>
-              <button className="model-summary" disabled={jobBusy || modelKind === 'stems'} onClick={() => setModelModal(modalFor(modelKind))} data-tip={modelKind === 'stems' ? MODELS.find(item => item.id === model)?.detail : 'Open options'}><span>{modelKind === 'prompt' ? `${modelName(model)} · ${samVariant === 'small-tv' ? 'Small' : 'Large'} · ${sourceGuidance.visualOnly ? 'Visual target' : sourceGuidance.description?.trim() || 'Describe the sound'}` : modelKind === 'uss' ? `${modelName(model)} · ${target === 'All' ? 'All detected sounds' : target}` : modelName(model)}</span>{modelKind !== 'stems' && <SlidersHorizontal size={13}/>}</button>
+              <button className="model-summary" disabled={jobBusy || modelKind === 'stems'} onClick={() => setModelModal(modalFor(modelKind))} data-tip={modelKind === 'stems' ? MODELS.find(item => item.id === model)?.detail : 'Open options'}><span>{modelKind === 'prompt' ? `${modelName(model)} · ${samVariant === 'small-tv' ? 'Small' : 'Large'} · ${sourceGuidance.visualOnly ? 'Visual target' : sourceGuidance.description?.trim() || 'Describe the sound'}` : modelKind === 'uss' ? `${modelName(model)} · ${target === 'All' ? 'All detected sounds' : target}` : modelKind === 'music' ? musicLabel : modelName(model)}</span>{modelKind !== 'stems' && <SlidersHorizontal size={13}/>}</button>
               {suggestion && suggestion.model !== model && modelKind === 'stems' && <button className="model-suggestion" onClick={() => chooseModel(suggestion.model)} data-tip={`${suggestion.text}\n${suggestion.detail}`}><Lightbulb size={12}/><span>{suggestion.text} · try {MODELS.find(item => item.id === suggestion.model)?.short}</span></button>}
               <button className="primary-button" disabled={modelKind !== 'stems' && !modelReady ? jobBusy : !canSeparate} onClick={() => { if (modelKind !== 'stems' && !modelReady) setModelModal(modalFor(modelKind)); else void separate(); }} title={separationHint}>{jobBusy ? <LoaderCircle size={17} className="spin"/> : <AudioLines size={17}/>} {jobBusy ? 'Working' : modelKind !== 'stems' && !modelReady ? `Set up ${setupName}` : runLabel}{activeOperation === 'stems' && !jobBusy && <kbd>Ctrl ↵</kbd>}<ArrowUpRight size={16}/></button>
               {!jobBusy && (job.phase === 'failed' || job.phase === 'cancelled') && <p className="helper" role="status">{job.message}</p>}
@@ -675,8 +682,8 @@ function App() {
     {modelModal === 'uss' && <ModelModal icon={<ScanSearch size={15}/>} title="USS · sound by name" close={() => setModelModal(null)} note={!source ? 'Open a source first' : !engine?.targets?.length ? 'USS is not installed' : ussReady ? (target === 'All' ? 'Every detected sound becomes a channel' : `Pulls "${target}" from the whole source`) : 'Choose a sound'} runLabel={target === 'All' ? 'Extract all' : 'Extract'} runDisabled={!canSeparate || !modelReady} run={() => { setModelModal(null); void separate(); }}>
       {engine?.targets?.length ? <TargetPicker target={target} setTarget={setTarget} withAll installed={engine.targets}/> : <p className="helper">USS and PANNs are not installed in your ComfyUI, or the integration is out of date. Run the setup again with USS selected and restart ComfyUI.</p>}
     </ModelModal>}
-    {modelModal === 'music' && <ModelModal icon={<Music4 size={15}/>} title="HTDemucs · six music stems" close={() => setModelModal(null)} note={!source ? 'Open a source first' : musicReady ? 'Splits the whole source into six channels' : 'Download the music model first'} runLabel="Separate music" runDisabled={!canSeparate || !modelReady} run={() => { setModelModal(null); void separate(); }}>
-      <MusicPanel engine={engine} profile={profile} refreshEngine={refreshEngine}/>
+    {modelModal === 'music' && <ModelModal icon={<Music4 size={15}/>} title={musicLabel} close={() => setModelModal(null)} note={panelTab === 'batch' ? 'Choose a model for the batch' : !source ? 'Open a source first' : musicReady ? (deformer ? '12 stereo channels' : 'Splits the whole source into six channels') : 'Download the music model first'} runLabel={panelTab === 'batch' ? 'Use for batch' : 'Separate music'} runDisabled={!modelReady || (panelTab === 'single' && !canSeparate)} run={() => { setModelModal(null); if (panelTab === 'single') void separate(); }}>
+      <MusicPanel key={musicModel} model={musicModel} select={setDeformerChoice} engine={engine} profile={profile} refreshEngine={refreshEngine}/>
     </ModelModal>}
     {repairRegion && <DialogueRepair profile={profile} region={repairRegion} hasVideo={!!source && !sourceIsAudio}
       duration={playback.duration} busy={!canSeparate} close={() => setRepairRegion(null)} run={repair => void runRepair(repair)}/>}

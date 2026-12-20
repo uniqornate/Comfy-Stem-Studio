@@ -56,7 +56,7 @@ Restart or reconnect the client. Run `stem_media` to see the input location, the
 
 | Tool | Inputs and results |
 |---|---|
-| `stem_separate` | `source` with `bandit`, `mrx`, `sfc` or `music6`. Returns three soundtrack stems or six music stems. |
+| `stem_separate` | `source` with `bandit`, `mrx` or `sfc` for three soundtrack stems, `music6` for six music stems, or `deformer_m` / `deformer_s` for twelve stereo music stems. Install the chosen DeFormer variant in **12-Stem** first. Check `stem_status.deformer` for available variants. CC BY-NC 4.0. |
 | `stem_targets` | Filter installed USS labels by `search`. |
 | `stem_extract` | Choose `uss` with a label, `sam` with text, or `guidesep` with a reference file. Optional time range. Returns target and remainder. |
 | `stem_sound_for_video` | Give a video, prompt, start, duration and seed. Requires MMAudio. Outputs region audio, with automatic joins over 12 s. |

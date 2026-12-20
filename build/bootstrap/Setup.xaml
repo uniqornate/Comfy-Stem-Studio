@@ -47,6 +47,14 @@
        <Border Background="#2A2330" CornerRadius="12" Padding="18" Margin="0,0,0,10"><CheckBox Name="Mrx" IsChecked="True"><StackPanel><TextBlock Text="MERL MRX" FontSize="15" FontWeight="SemiBold"/><TextBlock Text="Default separation model: adapted-loudness cinematic dialogue, music and effects / 116.7 MiB" Foreground="#C2BFB9" Margin="0,5,0,0"/><TextBlock Text="MIT repository and included models" Foreground="#9B939F" FontSize="11" Margin="0,7,0,0"/></StackPanel></CheckBox></Border>
        <Border Background="#2A2330" CornerRadius="12" Padding="18" Margin="0,0,0,14"><CheckBox Name="Uss" IsChecked="True"><StackPanel><TextBlock Text="USS + PANNs" FontSize="15" FontWeight="SemiBold"/><TextBlock Text="Named sound extraction: footsteps, doors and more / 1.35 GiB" Foreground="#C2BFB9" Margin="0,5,0,0"/><TextBlock Text="USS: Apache 2.0 / PANNs: CC BY 4.0" Foreground="#9B939F" FontSize="11" Margin="0,7,0,0"/></StackPanel></CheckBox></Border>
        <Border Background="#2A2330" CornerRadius="12" Padding="18" Margin="0,0,0,14"><CheckBox Name="Music6" IsChecked="True"><StackPanel><TextBlock Text="HTDemucs 6-stem" FontSize="15" FontWeight="SemiBold"/><TextBlock Text="Vocals, drums, bass, guitar, piano and other / 52.4 MiB" Foreground="#C2BFB9" Margin="0,5,0,0"/><TextBlock Text="MIT weights; guitar and piano are weaker stems" Foreground="#9B939F" FontSize="11" Margin="0,7,0,0"/></StackPanel></CheckBox></Border>
+       <Border Background="#2A2330" CornerRadius="12" Padding="18" Margin="0,0,0,14">
+        <StackPanel>
+         <TextBlock Text="Meta DeFormer / 12 stereo music stems" FontSize="15" FontWeight="SemiBold"/>
+         <TextBlock Text="CC BY-NC 4.0 / Non-commercial use only" Foreground="#F2FF59" FontSize="11" Margin="0,5,0,6"/>
+         <CheckBox Name="DeformerM" IsChecked="False" Content="DeFormer-M / Recommended / 581.8 MiB"/>
+         <CheckBox Name="DeformerS" IsChecked="False" Content="DeFormer-S / Smaller download / 175.6 MiB" Margin="0,6,0,0"/>
+        </StackPanel>
+       </Border>
        <TextBlock Text="SELECTED MODELS IN YOUR COMFYUI" FontSize="10" Foreground="#C2BFB9" Margin="0,2,0,8"/><DockPanel><Button Name="BrowseModels" Visibility="Collapsed" DockPanel.Dock="Right" Content="Browse" Background="#39313F" Foreground="#F0EFED" Margin="10,0,0,0"/><TextBox Name="ModelFolder" IsReadOnly="True" AutomationProperties.Name="Model download folder"/></DockPanel>
        <TextBlock Text="SAM, GuideSep and sound generation have separate runtime requirements and can be prepared from their tools after installation." Foreground="#9B939F" FontSize="11" Margin="0,10,0,0" TextWrapping="Wrap"/>
        <Expander Header="Sources and license terms" Foreground="#C2BFB9" Margin="0,14,0,12"><TextBlock Name="LicenseText" Foreground="#C2BFB9" FontSize="11" Margin="0,10,0,0"/></Expander>

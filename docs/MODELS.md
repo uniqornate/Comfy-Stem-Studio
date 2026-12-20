@@ -39,6 +39,36 @@ What is deliberately not a model file: the private Python environments for SAM A
 
 If ComfyUI is not installed yet, the desktop setup can install the official portable build first (GitHub release, checked against the SHA-256 GitHub publishes, unpacked with Windows `tar` or 7-Zip) and then uses its `models` folder as above.
 
+## DeFormer
+
+**Separator > 12-Stem** uses Meta's [DeFormer](https://huggingface.co/facebook/DeFormer) for a music mix or the soundtrack of a video. Choose either optional checkpoint in unified setup or download it later in the 12-Stem panel. If a Node Pack is already installed, update that copy too. It supplies the backend in place of the desktop integration. Restart ComfyUI after updating the node code. The ComfyUI node is **Stem Studio - DeFormer Music Stems (12)**. For this optional model use Python 3.10+, PyTorch and torchaudio 2.6+.
+
+| Checkpoint | Download size | SHA-256 |
+| --- | ---: | --- |
+| `deformer_m.pt` | 610,106,807 bytes | `71e7349625f591af13ecfb2a6dee3411f80609be7066bb278826ef0952d6f7ae` |
+| `deformer_s.pt` | 184,163,829 bytes | `b29e871046261030f0d8a589d7d5f6db57b5779897cd9c0c4ede0c9f18dd2718` |
+
+M is recommended. When only S is installed, it is preselected. Both files are optional. Downloads use a [pinned revision](https://huggingface.co/facebook/DeFormer/tree/5e8783ca563f997dc697bc10c0241a1e42d63ee7) and go to `ComfyUI/models/audio_separation/deformer/`. The adapter checks size and SHA-256 before loading. No weights ship in this repository.
+
+The node accepts a mono or stereo mix. It duplicates mono to stereo and uses the official four-second windows at 44.1 kHz with 50% overlap. Outputs return at the original sample rate and length in this order.
+
+1. Drums
+2. Bass
+3. Vocals
+4. Piano
+5. Acoustic guitar
+6. Electric guitar
+7. Wind
+8. Pitched percussion
+9. Keys
+10. Sitar
+11. SFX
+12. Strings
+
+A quiet or absent instrument can still have bleed. The SFX output is a music separation category. For dialogue, music and effects in a film use a soundtrack separator such as MRX or BandIt.
+
+The [reference inference code](https://github.com/facebookresearch/DeFormer/tree/479901744958475bca09d0c1e52ae088752fb056) and weights are **CC BY-NC 4.0**. See [attribution](../comfy_nodes/StemStudio/NOTICE.md#deformer) and [license](../comfy_nodes/StemStudio/vendor_extra/deformer/LICENSE). Offline adapter tests use substitute tensors. They do not establish listening quality, throughput or VRAM use.
+
 ## HTDemucs 6-source (0.12.8)
 
 `htdemucs_6s` (Meta, MIT) gives vocals, drums, bass, guitar, piano and other from stereo music. File `https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/5c90dfd2-34c22ccb.th`, 54996327 bytes, SHA-256 `34c22ccb381c6f9fdbf324f04e1e2fe21aaaf293f5ded163a162697ff9a02ddd`, saved in `<ComfyUI>/models/audio_separation/htdemucs-6s`. It can be selected in unified setup or downloaded from the 6-Stem dialog after consent. BS-Roformer SW (also six stems, better reported scores) was not chosen: no checkpoint download or license could be verified. Meta calls the six-source model experimental; piano bleeds.

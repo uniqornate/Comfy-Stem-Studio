@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Separation, stemWorkflow, jobProgress } from '../electron/separation.mjs';
-import { MUSIC_CHANNELS, MUSIC_FILES, MUSIC_MODEL, musicCapability, musicFolder } from '../electron/music.mjs';
+import { DEFORMER_CHANNELS, MUSIC_CHANNELS, MUSIC_FILES, MUSIC_MODEL, musicCapability, musicFolder } from '../electron/music.mjs';
 import { BrushModelManager } from '../electron/brush-manager.mjs';
 import { MODELS } from '../src/models.mjs';
 import { preferences } from '../src/workspace-preferences.mjs';
@@ -76,4 +76,15 @@ test('overall progress spans sending, ComfyUI work and fetching, using steps of 
   assert.equal(jobProgress(null), null);
   assert.equal(overallProgress('uploading'), 0.03); assert.equal(overallProgress('downloading'), 0.97);
   assert.equal(overallProgress('running', null), null); assert.ok(Math.abs(overallProgress('running', 0.5) - 0.5) < 1e-9);
+});
+
+test('DeFormer-M collects twelve named channels without HTDemucs', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'stemstudio-music-job-')); t.after(() => rm(root, { recursive: true, force: true }));
+  const audio = join(root, 'song.flac'); await writeFile(audio, 'song');
+  const outputs = DEFORMER_CHANNELS.map(channel => ({ nodeId: channel.node, type: 'audio', name: `${channel.key}_00001_.flac`, toFile: path => writeFile(path, channel.key) }));
+  const client = { assets: { fromFile: path => path }, workflows: { fromJson: graph => ({ graph, setInput() {} }) }, submit: async () => ({ status: 'succeeded', refresh: async () => {}, outputs }) };
+  const runner = new Separation(join(root, 'cache'), path => `opaque:${path}`, { check: async () => ({ ready: true, deformerModels: ['deformer_m'] }), prepareAudio: async (_profile, source) => ({ path: source, size: 1, duration: 10, cleanup: async () => {} }), makeClient: () => client });
+  await runner.start(profile, audio, { mode: 'music', musicModel: 'deformer_m' }); await runner.pending;
+  const state = runner.snapshot();
+  assert.equal(state.phase, 'complete'); assert.deepEqual(state.stems.map(stem => stem.label), DEFORMER_CHANNELS.map(channel => channel.label)); assert.equal(state.model, 'DeFormer-M · 12 stems');
 });

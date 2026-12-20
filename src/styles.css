@@ -399,7 +399,13 @@ body{min-width:0}.layout-zoom{display:flex;align-items:center;gap:3px;border:1px
 .heading-progress i{display:block;height:100%;width:100%;background:var(--yellow);transform-origin:left;transition:transform .4s ease;box-shadow:0 0 6px #f2ff5988}
 .heading-progress i.is-indeterminate{width:35%;transform:none;animation:heading-slide 1.3s ease-in-out infinite}
 @keyframes heading-slide{from{transform:translateX(-100%)}to{transform:translateX(286%)}}
-.model-picker{grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+.model-picker{grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.model-picker .model-tile{min-height:42px;aspect-ratio:auto}
+.deformer-options{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.deformer-options button{display:grid;gap:3px;justify-items:start;text-align:left;padding:10px 12px;min-width:0;color:var(--text);background:var(--wash);border:1px solid var(--border);border-radius:10px;font-size:12px}
+.deformer-options small{color:var(--muted);font-size:10px}
+.deformer-options button[aria-pressed=true]{background:#f2ff590d;color:var(--yellow);border-color:#f2ff5999}
+.mini-body .helper a{color:var(--yellow)}
 .model-tile{padding:5px 0}
 .model-tile span{font-size:7.5px;letter-spacing:.1px}
 .studio-workspace .control-content{overflow-y:auto;overflow-x:hidden;flex:1 1 auto;min-height:0;scrollbar-width:none}

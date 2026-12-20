@@ -204,15 +204,17 @@ def history(api, job):
 
 @mcp.tool(annotations=READ)
 def stem_status() -> dict[str, Any]:
-    """Discover installed separators, six-stem music, node capabilities and local folders."""
+    """Discover installed separators, six- and twelve-stem music, node capabilities and local folders."""
     with connect() as api:
         available = choices(api, "StemStudioSeparate", "model")
         music = choices(api, "StemStudioMusicSeparate", "model")
+        deformer = choices(api, "StemStudioDeFormer", "model")
         nodes = {name: bool(info(api, "StemStudio" + name)) for name in
                  ["DialogueRepair", "SAM", "GuideSep", "MMAudioLong", "Video", "Extract"]}
     return {"input": str(folder("input")), "output": str(folder("output")),
             "separators": [s for s in available if s in ("bandit", "mrx", "sfc")],
             "music6": "htdemucs_6s" in music, "nodes": nodes,
+            "deformer": [s for s in deformer if s in ("deformer_m", "deformer_s")],
             "note": "Node availability alone does not confirm optional models are installed."}
 
 
@@ -255,18 +257,22 @@ def stem_download_repair(mode: Mode, confirm: Literal[True], isolate: bool = Tru
 
 
 @mcp.tool(annotations=WRITE)
-def stem_separate(source: str, model: Literal["bandit", "sfc", "mrx", "music6"] = "bandit") -> dict[str, Any]:
-    """Queue dialogue, music and effects separation or six music stems. Source may be audio or video."""
+def stem_separate(source: str, model: Literal["bandit", "sfc", "mrx", "music6", "deformer_m", "deformer_s"] = "bandit") -> dict[str, Any]:
+    """Queue dialogue, music and effects separation or 6/12 music stems. DeFormer is non-commercial."""
     path = local_file(source)
     with connect() as api:
+        deformer = model in ("deformer_m", "deformer_s")
         music = model == "music6"
-        kind = "StemStudioMusicSeparate" if music else "StemStudioSeparate"
+        kind = "StemStudioDeFormer" if deformer else "StemStudioMusicSeparate" if music else "StemStudioSeparate"
         chosen = "htdemucs_6s" if music else model
         if chosen not in choices(api, kind, "model"):
             raise ValueError("Install this separator in Stem Studio first, then refresh ComfyUI.")
         labels = ["vocals", "drums", "bass", "guitar", "piano", "other"] if music else ["dialogue", "music", "effects"]
+        if deformer:
+            labels = ["drums", "bass", "vocals", "piano", "ac_guitar", "e_guitar",
+                      "wind", "pitched_perc", "keys", "sitar", "sfx", "strings"]
         graph = {"1": node("LoadAudio", audio=upload(api, path)),
-                 "2": node(kind, audio=["1", 0], model=chosen, **({} if music else {"segment_seconds": 12}))}
+                 "2": node(kind, audio=["1", 0], model=chosen, **({} if music or deformer else {"segment_seconds": 12}))}
         return submit(api, graph, labels)
 
 

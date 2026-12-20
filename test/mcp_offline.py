@@ -47,7 +47,7 @@ class MCPTests(unittest.TestCase):
             name = path.rsplit("/", 1)[1]
             response = {name: {"input": {"required": {
                 "target": [["All", "Dog", "Cat"]], "mmaudio_model": [["mmaudio_large_44k_v2_fp16.safetensors"]],
-                "model": [["bandit", "mrx", "sfc", "htdemucs_6s"]]}}}}
+                "model": [["bandit", "mrx", "sfc", "htdemucs_6s", "deformer_m", "deformer_s"]]}}}}
         elif path == "/stemstudio/repair":
             response = {"ready": self.state != "missing", "bytes": 125, "action": data["action"]}
         elif path == "/stemstudio/media/init":
@@ -101,10 +101,14 @@ class MCPTests(unittest.TestCase):
         with self.api():
             self.assertEqual(studio.stem_status()["separators"], ["bandit", "mrx", "sfc"])
             self.assertEqual(studio.stem_media()["count"], 3)
-            for model in ["bandit", "mrx", "sfc", "music6"]:
+            self.assertEqual(studio.stem_status()["deformer"], ["deformer_m", "deformer_s"])
+            for model in ["bandit", "mrx", "sfc", "music6", "deformer_m", "deformer_s"]:
                 job = studio.stem_separate("source.mp4", model)["job_id"]
                 files = studio.stem_collect(job, True)["files"]
-                self.assertEqual(len(files), 6 if model == "music6" else 3)
+                self.assertEqual(len(files), 12 if model.startswith("deformer") else 6 if model == "music6" else 3)
+                if model.startswith("deformer"):
+                    self.assertIn("ac_guitar", files)
+                    self.assertIn("strings", files)
                 self.assertEqual(files, studio.stem_collect(job, True)["files"])
             job = studio.stem_export_video("source.mp4", [studio.Track(file="track.flac", level=.5)])["job_id"]
             self.assertTrue(studio.stem_collect(job)["files"]["mix"].endswith(".mp4"))

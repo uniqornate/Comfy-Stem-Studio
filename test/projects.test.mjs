@@ -180,3 +180,11 @@ test('a renamed channel keeps its file and a brush channel keeps its kind across
   assert.equal(session.runs[0].stems[0].kind, 'brush');
   assert.equal(session.runs[0].stems[0].missing, false);
 });
+
+test('a saved project keeps the selected DeFormer variant', async t => {
+  const f = await fixture(t);
+  await f.projects.save({ ...f.payload, view: { model: 'deformer', deformerChoice: 'deformer_s' } });
+  const session = await f.make().projects.boot();
+  assert.equal(session.view.model, 'deformer');
+  assert.equal(session.view.deformerChoice, 'deformer_s');
+});

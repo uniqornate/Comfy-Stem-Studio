@@ -108,8 +108,40 @@
           "hash": "4bc4eabf554cf980d3328a2c45452c47beca1ca76324d75583e7587377dce409"
         }
       ]
+    },
+    {
+      "id": "deformer_m",
+      "name": "DeFormer-M",
+      "license": "CC BY-NC 4.0 (non-commercial code and weights).",
+      "licenseUrl": "https://huggingface.co/facebook/DeFormer/blob/main/LICENSE",
+      "source": "https://huggingface.co/facebook/DeFormer",
+      "files": [
+        {
+          "path": "deformer/deformer_m.pt",
+          "url": "https://huggingface.co/facebook/DeFormer/resolve/5e8783ca563f997dc697bc10c0241a1e42d63ee7/deformer_m.pt",
+          "size": 610106807,
+          "algorithm": "SHA256",
+          "hash": "71e7349625f591af13ecfb2a6dee3411f80609be7066bb278826ef0952d6f7ae"
+        }
+      ]
+    },
+    {
+      "id": "deformer_s",
+      "name": "DeFormer-S",
+      "license": "CC BY-NC 4.0 (non-commercial code and weights).",
+      "licenseUrl": "https://huggingface.co/facebook/DeFormer/blob/main/LICENSE",
+      "source": "https://huggingface.co/facebook/DeFormer",
+      "files": [
+        {
+          "path": "deformer/deformer_s.pt",
+          "url": "https://huggingface.co/facebook/DeFormer/resolve/5e8783ca563f997dc697bc10c0241a1e42d63ee7/deformer_s.pt",
+          "size": 184163829,
+          "algorithm": "SHA256",
+          "hash": "b29e871046261030f0d8a589d7d5f6db57b5779897cd9c0c4ede0c9f18dd2718"
+        }
+      ]
     }
   ],
-  "purpose": "SFC, BandIt v2 and MRX stem separation; USS/PANNs class-conditioned detail extraction; HTDemucs 6-stem music separation.",
+  "purpose": "SFC, BandIt v2 and MRX stem separation; USS/PANNs class-conditioned detail extraction; HTDemucs 6-stem and DeFormer 12-stem music separation.",
   "schemaVersion": 1
 }

@@ -38,7 +38,7 @@ function validate(doc) {
 function view(value = {}) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Invalid project workspace.');
   const result = {};
-  for (const key of ['selectedRun', 'hiddenStemIds', 'model', 'activeOperation', 'target', 'detailMode', 'samVariant', 'lastGuidance', 'detailRequest', 'layoutZoom', 'workspaceShare', 'timelineExpanded', 'floatPosition', 'floatSize', 'exportMode', 'transport', 'timelines']) if (value[key] !== undefined) result[key] = value[key];
+  for (const key of ['selectedRun', 'hiddenStemIds', 'model', 'activeOperation', 'target', 'detailMode', 'samVariant', 'deformerChoice', 'lastGuidance', 'detailRequest', 'layoutZoom', 'workspaceShare', 'timelineExpanded', 'floatPosition', 'floatSize', 'exportMode', 'transport', 'timelines']) if (value[key] !== undefined) result[key] = value[key];
   if (JSON.stringify(result).length > 2 * 1024 * 1024) throw Error('Workspace settings are too large.');
   for (const key of ['selectedRun', 'model', 'activeOperation', 'target', 'detailMode', 'exportMode']) if (result[key] !== undefined && typeof result[key] !== 'string') throw Error('Invalid workspace selection.');
   if (result.hiddenStemIds !== undefined && (!Array.isArray(result.hiddenStemIds) || result.hiddenStemIds.length > 8192 || !result.hiddenStemIds.every(id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(id)))) throw Error('Invalid hidden channels.');

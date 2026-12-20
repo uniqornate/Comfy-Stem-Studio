@@ -139,6 +139,10 @@ from .music_nodes import StemStudioMusicSeparate
 NODE_CLASS_MAPPINGS["StemStudioMusicSeparate"] = StemStudioMusicSeparate
 NODE_DISPLAY_NAME_MAPPINGS["StemStudioMusicSeparate"] = "Stem Studio - Music Stems (6)"
 
+from .deformer_nodes import StemStudioDeFormer
+NODE_CLASS_MAPPINGS["StemStudioDeFormer"] = StemStudioDeFormer
+NODE_DISPLAY_NAME_MAPPINGS["StemStudioDeFormer"] = "Stem Studio - DeFormer Music Stems (12)"
+
 from .long_mmaudio import StemStudioMMAudioLong
 NODE_CLASS_MAPPINGS["StemStudioMMAudioLong"] = StemStudioMMAudioLong
 NODE_DISPLAY_NAME_MAPPINGS["StemStudioMMAudioLong"] = "Stem Studio - MMAudio Long Video"

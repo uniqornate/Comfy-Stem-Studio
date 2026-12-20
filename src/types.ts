@@ -2,11 +2,11 @@ export type Profile = { comfyUrl: string; proxyUrl: string; installation: string
 export type ProxyState = { phase: string; message: string; detail: string; owned: boolean };
 export type Connection = { comfy: boolean; proxy: boolean; device: string; message: string; nodeCount: number; comfyDetail: string; proxyDetail: string };
 export type Source = { name: string; size: number; url: string; missing?: boolean };
-export type Engine = { ready: boolean; message: string; chunkAudio?: boolean; guidesep?: boolean; brush?: boolean; brushModel?: boolean; brushModels?: { small: boolean; medium: boolean }; longMMAudio?: boolean; mmaudio?: boolean; mmaudioModel?: boolean; music?: boolean; musicModel?: boolean; detailRange?: boolean; sam?: boolean; samPrompts?: boolean; samVisual?: boolean; samModels?: boolean; editAudio?: boolean; models?: string[]; targets?: string[]; autoThreshold?: boolean };
+export type Engine = { ready: boolean; message: string; chunkAudio?: boolean; guidesep?: boolean; brush?: boolean; brushModel?: boolean; brushModels?: { small: boolean; medium: boolean }; longMMAudio?: boolean; mmaudio?: boolean; mmaudioModel?: boolean; music?: boolean; musicModel?: boolean; deformerModels?: string[]; detailRange?: boolean; sam?: boolean; samPrompts?: boolean; samVisual?: boolean; samModels?: boolean; editAudio?: boolean; models?: string[]; targets?: string[]; autoThreshold?: boolean };
 export type SAMGuidance = { description?: string; anchors?: { kind: '+' | '-'; start: number; end: number }[]; visual?: { keyframes: { time: number; box: { x: number; y: number; width: number; height: number } }[] }; predictSpans?: boolean; visualOnly?: boolean };
 export type RepairOptions = { section?: { start: number; end: number }; mode: 'restore' | 'preserve' | 'regenerate'; isolate: boolean; autoRegions: boolean; start: number; end: number; strength: number; words: string; keepVoice: boolean; keepTiming: boolean };
 export type RepairState = { active: boolean; ready: boolean; bytes: number; progress: number; message: string; error?: string };
-export type SeparationOptions = { repair?: RepairOptions; mode?: 'repair' | 'stems' | 'uss' | 'sam' | 'guidesep' | 'brush' | 'music'; brush?: { prompt: string; seconds: number; start: number; seed?: number; steps?: number; model?: 'small' | 'medium' | 'mmaudio'; video?: boolean }; referenceUrl?: string; referenceOffset?: number; range?: { start: number; end: number }; parentId?: string; rootRunId?: string; model?: string; target?: string; threshold?: number; autoThreshold?: boolean; edits?: import('./clip-edits.mjs').ChannelEdit; samModel?: 'small-tv' | 'large-tv'; sam?: SAMGuidance; videoUrl?: string };
+export type SeparationOptions = { musicModel?: MusicModel; repair?: RepairOptions; mode?: 'repair' | 'stems' | 'uss' | 'sam' | 'guidesep' | 'brush' | 'music'; brush?: { prompt: string; seconds: number; start: number; seed?: number; steps?: number; model?: 'small' | 'medium' | 'mmaudio'; video?: boolean }; referenceUrl?: string; referenceOffset?: number; range?: { start: number; end: number }; parentId?: string; rootRunId?: string; model?: string; target?: string; threshold?: number; autoThreshold?: boolean; edits?: import('./clip-edits.mjs').ChannelEdit; samModel?: 'small-tv' | 'large-tv'; sam?: SAMGuidance; videoUrl?: string };
 export type Stem = { id: string; label: string; size: number; url: string; start?: number; end?: number; channelKey?: string; parentId?: string; missing?: boolean; kind?: 'brush' | 'repair' };
 export type StemJob = { phase: string; message: string; progress?: number | null; eta?: number | null; earlier?: StemJob[]; stems: Stem[]; canCancel: boolean; runId?: string; parentId?: string; rootRunId?: string; model?: string };
 export type VideoExportOptions = { sourceUrl: string; stems: { id: string; label: string; mute: boolean; solo: boolean; level: number; pan?: number; edits?: import('./clip-edits.mjs').ChannelEdit }[]; mode: 'mix' | 'tracks'; format: 'mp4'; duration: number };
@@ -14,7 +14,8 @@ export type ExportState = { phase: 'idle' | 'running' | 'complete' | 'failed' | 
 export type Resources = { online: boolean; ram: { used: number; total: number } | null; vram: { used: number; total: number } | null; gpuTemperature: number | null; cpuTemperature: number | null; cpuLoad: number | null };
 export type ReferenceAudio = { name: string; size: number; url: string };
 export type BatchFile = { name: string; size: number; url: string };
-export type BatchOptions = { mode: 'stems' | 'sam' | 'guidesep' | 'music' | 'uss'; autoThreshold?: boolean; model?: string; target?: string; samModel?: 'small-tv' | 'large-tv'; referenceUrl?: string; referenceOffset?: number };
+export type MusicModel = 'music6' | 'deformer_m' | 'deformer_s';
+export type BatchOptions = { musicModel?: MusicModel; mode: 'stems' | 'sam' | 'guidesep' | 'music' | 'uss'; autoThreshold?: boolean; model?: string; target?: string; samModel?: 'small-tv' | 'large-tv'; referenceUrl?: string; referenceOffset?: number };
 export type BatchState = { phase: string; items: { name: string; status: string; message: string; folder: string }[]; current: number; folder: string; message?: string };
 export type BrushState = { phase: string; message: string; percent: number; detail?: string; ready?: boolean };
 export type MMAudioState = BrushState & { node: boolean; weights: boolean; deps: boolean; python: boolean };
@@ -22,7 +23,7 @@ export type MixExportOptions = { format: 'wav' | 'flac'; bytes: Uint8Array; name
 export type SAMState = { phase: string; message: string; detail: string; ready?: boolean };
 export type ChannelGroup = { id: string; name: string; color?: string; members: string[] };
 export type TimelineView = { groups?: ChannelGroup[]; groupMix?: Record<string, { mute: boolean; solo: boolean; level: number; pan?: number }>; masterLevel?: number; channelColors?: Record<string, string>; rowHeight?: number; rowHeights?: Record<string, number>; mix: Record<string, { mute: boolean; solo: boolean; level: number; pan?: number }>; edits?: Record<string, import('./clip-edits.mjs').ChannelEdit>; collapsed: string[]; zoom: number; waveHeight: number; scrollLeft: number; scrollTop: number };
-export type ProjectView = { selectedRun?: string; hiddenStemIds?: string[]; model?: string; activeOperation?: 'stems' | 'uss'; target?: string; samVariant?: 'small-tv' | 'large-tv'; detailMode?: 'uss' | 'sam'; lastGuidance?: SAMGuidance; detailRequest?: { stem: Stem; start: number; end: number } | null; layoutZoom?: number; workspaceShare?: number; timelineExpanded?: boolean; floatSize?: { width: number; height: number }; floatPosition?: { x: number; y: number }; exportMode?: 'mix' | 'tracks'; transport?: { position: number; duration: number; selection: { start: number; end: number } | null; loopLocked: boolean }; timelines?: Record<string, TimelineView> };
+export type ProjectView = { selectedRun?: string; hiddenStemIds?: string[]; model?: string; activeOperation?: 'stems' | 'uss'; target?: string; deformerChoice?: 'deformer_s' | 'deformer_m'; samVariant?: 'small-tv' | 'large-tv'; detailMode?: 'uss' | 'sam'; lastGuidance?: SAMGuidance; detailRequest?: { stem: Stem; start: number; end: number } | null; layoutZoom?: number; workspaceShare?: number; timelineExpanded?: boolean; floatSize?: { width: number; height: number }; floatPosition?: { x: number; y: number }; exportMode?: 'mix' | 'tracks'; transport?: { position: number; duration: number; selection: { start: number; end: number } | null; loopLocked: boolean }; timelines?: Record<string, TimelineView> };
 export type ProjectInfo = { id: string; name: string; path: string; updatedAt: string; media?: { kind: 'video' | 'audio'; url?: string } };
 export type ProjectSession = { info: ProjectInfo; source: Source | null; runs: StemJob[]; view: ProjectView; job: StemJob; warnings: string[] };
 export type ProjectPayload = { projectId: string; runs: StemJob[]; view: ProjectView };
@@ -50,9 +51,9 @@ export interface Desktop {
   mmaudioStatus(profile: Profile): Promise<MMAudioState>;
   prepareMMAudio(profile: Profile): Promise<MMAudioState>;
   cancelMMAudio(): Promise<void>;
-  musicStatus(profile: Profile): Promise<BrushState>;
-  prepareMusic(profile: Profile): Promise<BrushState>;
-  cancelMusic(): Promise<void>;
+  musicStatus(profile: Profile, model?: MusicModel): Promise<BrushState>;
+  prepareMusic(profile: Profile, model?: MusicModel): Promise<BrushState>;
+  cancelMusic(model?: MusicModel): Promise<void>;
   prepareBrush(profile: Profile, model?: 'small' | 'medium'): Promise<BrushState>;
   cancelBrush(model?: 'small' | 'medium'): Promise<void>;
   chooseBatchFiles(): Promise<BatchFile[]>;

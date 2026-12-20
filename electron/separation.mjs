@@ -11,7 +11,7 @@ import { channelEdit } from '../src/clip-edits.mjs';
 import { audioNodes } from './node-capabilities.mjs';
 import { nativeOutput, nativeRelative } from './native-media.mjs';
 import { brushGraph, brushCapability } from './brush.mjs';
-import { musicGraph, musicCapability, MUSIC_CHANNELS } from './music.mjs';
+import { musicGraph, musicCapability, musicSpec, checkMusic } from './music.mjs';
 import { findNodePack } from './node-pack.mjs';
 import { prepareAudioSource, uploadLargeAudio, audioWindows, SAFE_UPLOAD } from './audio-source.mjs';
 
@@ -19,7 +19,7 @@ const CHANNELS = [{ key: 'dialogue', label: 'Dialogue', node: '10' }, { key: 'mu
 function baseWorkflow(options = {}) {
   if (options.mode === 'repair') return repairGraph(options);
   if (options.mode === 'brush') return brushGraph(options);
-  if (options.mode === 'music') return musicGraph();
+  if (options.mode === 'music') return musicGraph(options.musicModel);
   if (options.mode === 'uss' && options.target === 'All') return {
     '1': { class_type: 'LoadAudio', inputs: { audio: '' } },
     '2': { class_type: 'StemStudioExtractAll', inputs: { audio: ['1', 0], threshold: options.threshold ?? 0.1, ...(options.autoThreshold ? { auto_threshold: true } : {}) } },
@@ -94,7 +94,7 @@ export function stemWorkflow(options = {}) {
   graph['3'] = { class_type: 'StemStudioAudioRange', inputs: { audio: [options.edits ? '7' : '1', 0], start_seconds: start, end_seconds: end } };
   graph['2'].inputs.audio = ['3', 0];
   if (options.mode === 'uss' && options.target === 'All') Object.assign(graph['2'].inputs, { range_reference: [options.edits ? '7' : '1', 0], range_start: start, suppress_duplicates: true });
-  else for (const [save, restore, index] of ['uss', 'sam', 'guidesep'].includes(options.mode) ? [['10', '4', 0], ['11', '5', 1]] : CHANNELS.map((channel, position) => [channel.node, `r${channel.node}`, position])) {
+  else for (const [save, restore, index] of ['uss', 'sam', 'guidesep'].includes(options.mode) ? [['10', '4', 0], ['11', '5', 1]] : (options.mode === 'music' ? musicSpec(options.musicModel).channels : CHANNELS).map((channel, position) => [channel.node, `r${channel.node}`, position])) {
     graph[restore] = { class_type: 'StemStudioRestoreRange', inputs: { audio: ['2', index], reference: [options.edits ? '7' : '1', 0], start_seconds: start } };
     graph[save].inputs.audio = [restore, 0];
   }
@@ -232,7 +232,7 @@ export class Separation {
         if (!status.brush || !listed) throw new Error(status.brush ? 'The sound model is not listed by ComfyUI yet. Download it from the brush dialog and restart ComfyUI.' : 'Brush needs the updated Stem Studio integration and a ComfyUI with Stable Audio 3 support. Update both and restart ComfyUI.');
       }
     }
-    if (options.mode === 'music' && (!status.music || !status.musicModel)) throw new Error(status.music ? 'The music model is not installed yet. Download it from the 6-stem dialog.' : 'Music stems need the updated Stem Studio integration. Update it and restart ComfyUI.');
+    if (options.mode === 'music') checkMusic(status, options.musicModel);
     if (options.samModel && !['small-tv','large-tv'].includes(options.samModel)) throw Error('Unsupported SAM model.');
     if (options.samModel === 'large-tv' && !status.samModels) throw Error('Update integration and restart idle ComfyUI to choose SAM Large.');
     if (options.edits && !status.editAudio) throw Error('Update integration and restart idle ComfyUI for edited-channel extraction.');
@@ -283,7 +283,7 @@ export class Separation {
     if (job.status === 'canceled') { this.state.phase = 'cancelled'; this.state.message = 'Separation cancelled by ComfyUI.'; return; }
     if (job.status !== 'succeeded') throw new Error(`Separation ${job.status}: ${job.error?.message || JSON.stringify(job.error) || 'See the ComfyUI log.'}`);
     const targetName = (options.target || 'target').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70) || 'target';
-    const channels = options.mode === 'repair' ? repairChannels(options) : options.mode === 'music' ? MUSIC_CHANNELS : options.mode === 'brush' ? [{ key: targetName, label: String(options.target).slice(0, 60), node: '10' }] : ['uss', 'sam', 'guidesep'].includes(options.mode) ? [{ key: targetName, label: options.target, node: '10' }, { key: 'remainder', label: 'Remainder', node: '11' }] : CHANNELS;
+    const channels = options.mode === 'repair' ? repairChannels(options) : options.mode === 'music' ? musicSpec(options.musicModel).channels : options.mode === 'brush' ? [{ key: targetName, label: String(options.target).slice(0, 60), node: '10' }] : ['uss', 'sam', 'guidesep'].includes(options.mode) ? [{ key: targetName, label: options.target, node: '10' }, { key: 'remainder', label: 'Remainder', node: '11' }] : CHANNELS;
     let selected = channels.map(channel => ({ ...channel, output: job.outputs.find(output => output.nodeId === channel.node && output.type === 'audio') }));
     if (options.mode === 'uss' && options.target === 'All') {
       const names = status.targets.filter(name => name !== 'All');
@@ -316,7 +316,7 @@ export class Separation {
     }
     allStems.push(...stems);
     this.job = null;
-    this.state = { phase: part + 1 === windows.length ? 'complete' : 'running', message: chunked ? `Audio section ${part + 1}/${windows.length} ready.` : `${selected.length} channels ready. Preview or save each channel, or download all.`, progress: (part + 1) / windows.length, stems: [...allStems], canCancel: part + 1 < windows.length, runId, parentId: options.parentId, rootRunId: options.rootRunId, model: options.mode === 'repair' ? 'Dialogue Repair' : ['uss', 'sam'].includes(options.mode) ? `${options.mode.toUpperCase()} · ${options.target}` : options.mode === 'guidesep' ? `GuideSep · ${options.target}` : options.mode === 'brush' ? `Brush · ${String(options.target).slice(0, 40)}` : options.mode === 'music' ? 'Music · 6 stems' : options.model || 'mrx' };
+    this.state = { phase: part + 1 === windows.length ? 'complete' : 'running', message: chunked ? `Audio section ${part + 1}/${windows.length} ready.` : `${selected.length} channels ready. Preview or save each channel, or download all.`, progress: (part + 1) / windows.length, stems: [...allStems], canCancel: part + 1 < windows.length, runId, parentId: options.parentId, rootRunId: options.rootRunId, model: options.mode === 'repair' ? 'Dialogue Repair' : ['uss', 'sam'].includes(options.mode) ? `${options.mode.toUpperCase()} · ${options.target}` : options.mode === 'guidesep' ? `GuideSep · ${options.target}` : options.mode === 'brush' ? `Brush · ${String(options.target).slice(0, 40)}` : options.mode === 'music' ? musicSpec(options.musicModel).label : options.model || 'mrx' };
     }
     } finally { await prepared.cleanup(); }
   }

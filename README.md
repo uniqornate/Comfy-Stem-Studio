@@ -6,6 +6,9 @@ Download the latest installers from [Releases](https://github.com/uniqornate/Com
 
 ## New in Stem Studio
 
+DeFormer is available in the 0.12.50 source. Earlier Windows installers do not include it.
+
+- **DeFormer · 12 music stems**. Open **Separator > 12-Stem** and choose **M** (610 MB) or **S** (184 MB). Download one checkpoint on demand and separate a song or the audio from a video. Both models support Single and Batch. [Setup, channel list and non-commercial license](docs/MODELS.md#deformer)
 - **Dialogue Repair** is under the source card in **Separator > Single**. Open it to add media or use **Repair dialogue** on a channel. Choose Restore, Preserve or experimental MiniMax H3, download missing files on demand, then switch between original and repaired takes. [Model details](docs/MODELS.md#dialogue-repair)
 - **Long video-guided Brush** joins overlapping MMAudio sections automatically into one take. Text-only MMAudio still supports up to 12 seconds.
 - **MCP** lets local agents separate stems, repair speech, extract sounds, add video-guided audio and export media. [Connect an MCP client](docs/MCP.md)
@@ -65,6 +68,7 @@ The same workspace also exists as a ComfyUI custom node pack, with no desktop ap
 | SFC-Locoformer Medium DnR | Optional separator | CC BY-NC-SA 4.0 | Non-commercial only |
 | SAM Audio (small/large tv) | Experimental extraction | SAM license, gated on Hugging Face | Gated access, review the license |
 | HTDemucs 6-source (htdemucs_6s) | Six music stems | MIT (code and weights, Meta) | Yes, public download, no token |
+| [Meta DeFormer-M and S](https://huggingface.co/facebook/DeFormer) | Twelve stereo music stems | CC BY-NC 4.0 (code and weights) | Non-commercial only |
 | GuideSep v1 | Experimental reference-guided music separation | MIT (code and checkpoint card) | Yes, public download, no token |
 | Stable Audio 3 Small-SFX + T5Gemma | Brush: sound effects from a prompt | Stability AI Community License | Open weights, public download, no token; commercial use is limited by a revenue threshold |
 
